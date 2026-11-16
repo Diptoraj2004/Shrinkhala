@@ -152,3 +152,42 @@ def test_resume_rejects_invalid_rollback_turn_id():
             continuation_directive="Continue.",
             kept_events=initial_result["events"][:1],
         )
+
+def test_agents_only_receive_messages_addressed_to_them():
+    agent2_context = {}
+    agent3_context = {}
+
+    def agent1_run(task, context):
+        return AgentResult("Message from Agent 1", 5)
+
+    def agent2_run(task, context):
+        agent2_context.update(context)
+        return AgentResult("Message from Agent 2", 5)
+
+    def agent3_run(task, context):
+        agent3_context.update(context)
+        return AgentResult("Final response from Agent 3", 6)
+
+    agents = [
+        AgentSpec("agent_1", agent1_run, "test-model"),
+        AgentSpec("agent_2", agent2_run, "test-model"),
+        AgentSpec("agent_3", agent3_run, "test-model"),
+    ]
+
+    core = AgentSwarmCore(agents, MockGateway())
+    core.run("Test directed message visibility")
+
+    # Agent 2 should receive Agent 1's message.
+    assert len(agent2_context["prior_turns"]) == 1
+    assert agent2_context["prior_turns"][0]["agent_id"] == "agent_1"
+    assert agent2_context["prior_turns"][0]["raw_output"] == (
+        "Message from Agent 1"
+    )
+
+    # Agent 3 should receive Agent 2's message,
+    # but must not receive Agent 1's message.
+    assert len(agent3_context["prior_turns"]) == 1
+    assert agent3_context["prior_turns"][0]["agent_id"] == "agent_2"
+    assert agent3_context["prior_turns"][0]["raw_output"] == (
+        "Message from Agent 2"
+    )
