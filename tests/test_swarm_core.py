@@ -65,3 +65,22 @@ def test_empty_agent_output_is_rejected():
 
     with pytest.raises(ValueError):
         AgentSwarmCore(agents, MockGateway()).run("task")
+
+def test_swarm_halts_when_gateway_blocks_turn():
+    class GatewayRecord:
+        forwarded = False
+
+    class BlockingGateway:
+        def __init__(self):
+            self.events = []
+
+        def ingest_turn(self, event):
+            self.events.append(event)
+            return GatewayRecord()
+
+    gateway = BlockingGateway()
+    result = AgentSwarmCore(make_mock_agents(3), gateway).run("test task")
+
+    assert len(result["events"]) == 1
+    assert len(gateway.events) == 1
+    assert result["halted_at_turn"] == 0
