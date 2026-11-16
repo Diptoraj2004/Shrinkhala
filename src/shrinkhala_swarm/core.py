@@ -82,7 +82,14 @@ class AgentSwarmCore:
         return graph.compile()
 
     def _run_one_turn(self, state: _SwarmState) -> dict[str, Any]:
-        turn_id = len(state.get("events", []))
+        existing_events = state.get("events", [])
+
+        turn_id = (
+            existing_events[-1].turn_id + 1
+            if existing_events
+            else 0
+        )
+
         agent = self.agents[state["current_index"]]
 
         agent_context = dict(state.get("context", {}))
@@ -92,7 +99,7 @@ class AgentSwarmCore:
                 "agent_id": event.agent_id,
                 "raw_output": event.raw_output,
             }
-            for event in state.get("events", [])
+            for event in existing_events
         ]
 
         started = perf_counter()
@@ -112,7 +119,11 @@ class AgentSwarmCore:
         if not result.raw_output.strip():
             raise ValueError("AgentResult.raw_output must not be empty.")
 
-        if not isinstance(result.token_count, int) or result.token_count < 0:
+        if (
+            not isinstance(result.token_count, int)
+            or isinstance(result.token_count, bool)
+            or result.token_count < 0
+        ):
             raise TypeError(
                 "AgentResult.token_count must be a non-negative integer."
             )
@@ -141,7 +152,7 @@ class AgentSwarmCore:
         gateway_record = self.gateway.ingest_turn(event)
 
         updated_events = [
-            *state.get("events", []),
+            *existing_events,
             event,
         ]
 
@@ -170,7 +181,7 @@ class AgentSwarmCore:
 
         return (
             END
-            if len(state.get("events", [])) >= len(self.agents)
+            if state["current_index"] >= len(self.agents)
             else "run_one_turn"
         )
 
@@ -193,6 +204,108 @@ class AgentSwarmCore:
                 "session_id": session_id,
                 "events": [],
                 "final_output": "",
+            }
+        )
+
+        response = {
+            "session_id": session_id,
+            "events": result["events"],
+            "final_output": result["final_output"],
+        }
+
+        if result.get("halted_at_turn") is not None:
+            response["halted_at_turn"] = result["halted_at_turn"]
+
+        return response
+
+    def resume(
+        self,
+        session_id: str,
+        rollback_to_turn_id: int,
+        continuation_directive: str,
+        kept_events: list[AgentTurnEvent],
+    ) -> dict[str, Any]:
+
+        if not isinstance(session_id, str) or not session_id.strip():
+            raise ValueError("session_id must be a non-empty string.")
+
+        if (
+            not isinstance(rollback_to_turn_id, int)
+            or isinstance(rollback_to_turn_id, bool)
+            or rollback_to_turn_id < -1
+        ):
+            raise ValueError(
+                "rollback_to_turn_id must be an integer greater than or equal to -1."
+            )
+
+        if (
+            not isinstance(continuation_directive, str)
+            or not continuation_directive.strip()
+        ):
+            raise ValueError(
+                "continuation_directive must be a non-empty string."
+            )
+
+        if not isinstance(kept_events, list):
+            raise TypeError("kept_events must be a list.")
+
+        if len(kept_events) > len(self.agents):
+            raise ValueError("Too many kept events for this agent configuration.")
+
+        # Validate the preserved event history.
+        for index, event in enumerate(kept_events):
+            if not isinstance(event, AgentTurnEvent):
+                raise TypeError(
+                    "Every kept event must be an AgentTurnEvent."
+                )
+
+            if event.session_id != session_id:
+                raise ValueError(
+                    "All kept events must belong to the supplied session."
+                )
+
+            if event.turn_id != index:
+                raise ValueError(
+                    "kept_events must contain consecutive turns starting at 0."
+                )
+
+            if event.agent_id != self.agents[index].agent_id:
+                raise ValueError(
+                    "The kept event sequence does not match the configured agents."
+                )
+
+        if kept_events:
+            if kept_events[-1].turn_id != rollback_to_turn_id:
+                raise ValueError(
+                    "The last kept event must match rollback_to_turn_id."
+                )
+        elif rollback_to_turn_id != -1:
+            raise ValueError(
+                "An empty kept_events list requires rollback_to_turn_id=-1."
+            )
+
+        # Continue from the agent immediately after the last kept event.
+        current_index = len(kept_events)
+
+        if current_index >= len(self.agents):
+            raise ValueError(
+                "There is no next agent available to resume."
+            )
+
+        # The original task is not part of the resume method's arguments.
+        # The continuation directive is supplied as context to the next agent.
+        result = self.graph.invoke(
+            {
+                "task": "Continue the previous task.",
+                "context": {
+                    "continuation_directive": continuation_directive,
+                },
+                "current_index": current_index,
+                "session_id": session_id,
+                "events": list(kept_events),
+                "final_output": (
+                    kept_events[-1].raw_output if kept_events else ""
+                ),
             }
         )
 
@@ -247,3 +360,72 @@ def make_mock_agents(count: int = 3) -> list[AgentSpec]:
         )
         for i in range(1, count + 1)
     ]
+
+def test_resume_preserves_kept_events_and_continues_from_next_agent():
+    agents = make_mock_agents(3)
+    core = AgentSwarmCore(agents, MockGateway())
+
+    initial_result = core.run("test task")
+    kept_events = initial_result["events"][:1]
+
+    resumed_result = core.resume(
+        session_id=initial_result["session_id"],
+        rollback_to_turn_id=0,
+        continuation_directive="Continue the task from the previous turn.",
+        kept_events=kept_events,
+    )
+
+    events = resumed_result["events"]
+
+    # The original kept event must remain unchanged.
+    assert events[0] is kept_events[0]
+
+    # Resume should continue with agents 2 and 3.
+    assert [event.agent_id for event in events] == [
+        "agent_1",
+        "agent_2",
+        "agent_3",
+    ]
+
+    # Turn IDs must continue from the last kept turn.
+    assert [event.turn_id for event in events] == [0, 1, 2]
+
+def test_resume_passes_continuation_directive_to_next_agent():
+    received_context = {}
+
+    def second_agent(task, context):
+        received_context.update(context)
+        return AgentResult("Resumed response", 10)
+
+    agents = make_mock_agents(3)
+    agents[1] = AgentSpec(
+        "agent_2",
+        second_agent,
+        "test-model",
+    )
+
+    core = AgentSwarmCore(agents, MockGateway())
+    initial_result = core.run("test task")
+
+    core.resume(
+        session_id=initial_result["session_id"],
+        rollback_to_turn_id=0,
+        continuation_directive="Focus on security analysis.",
+        kept_events=initial_result["events"][:1],
+    )
+
+    assert received_context["continuation_directive"] == (
+        "Focus on security analysis."
+    )
+
+def test_resume_rejects_invalid_rollback_turn_id():
+    core = AgentSwarmCore(make_mock_agents(3), MockGateway())
+    initial_result = core.run("test task")
+
+    with pytest.raises(ValueError):
+        core.resume(
+            session_id=initial_result["session_id"],
+            rollback_to_turn_id=5,
+            continuation_directive="Continue.",
+            kept_events=initial_result["events"][:1],
+        )

@@ -84,3 +84,71 @@ def test_swarm_halts_when_gateway_blocks_turn():
     assert len(result["events"]) == 1
     assert len(gateway.events) == 1
     assert result["halted_at_turn"] == 0
+def test_resume_preserves_kept_events_and_continues_from_next_agent():
+    agents = make_mock_agents(3)
+    core = AgentSwarmCore(agents, MockGateway())
+
+    initial_result = core.run("test task")
+    kept_events = initial_result["events"][:1]
+
+    resumed_result = core.resume(
+        session_id=initial_result["session_id"],
+        rollback_to_turn_id=0,
+        continuation_directive="Continue the task from the previous turn.",
+        kept_events=kept_events,
+    )
+
+    events = resumed_result["events"]
+
+    # The original kept event must remain unchanged.
+    assert events[0] is kept_events[0]
+
+    # Resume should continue with agents 2 and 3.
+    assert [event.agent_id for event in events] == [
+        "agent_1",
+        "agent_2",
+        "agent_3",
+    ]
+
+    # Turn IDs must continue from the last kept turn.
+    assert [event.turn_id for event in events] == [0, 1, 2]
+
+def test_resume_passes_continuation_directive_to_next_agent():
+    received_context = {}
+
+    def second_agent(task, context):
+        received_context.update(context)
+        return AgentResult("Resumed response", 10)
+
+    agents = make_mock_agents(3)
+    agents[1] = AgentSpec(
+        "agent_2",
+        second_agent,
+        "test-model",
+    )
+
+    core = AgentSwarmCore(agents, MockGateway())
+    initial_result = core.run("test task")
+
+    core.resume(
+        session_id=initial_result["session_id"],
+        rollback_to_turn_id=0,
+        continuation_directive="Focus on security analysis.",
+        kept_events=initial_result["events"][:1],
+    )
+
+    assert received_context["continuation_directive"] == (
+        "Focus on security analysis."
+    )
+
+def test_resume_rejects_invalid_rollback_turn_id():
+    core = AgentSwarmCore(make_mock_agents(3), MockGateway())
+    initial_result = core.run("test task")
+
+    with pytest.raises(ValueError):
+        core.resume(
+            session_id=initial_result["session_id"],
+            rollback_to_turn_id=5,
+            continuation_directive="Continue.",
+            kept_events=initial_result["events"][:1],
+        )
