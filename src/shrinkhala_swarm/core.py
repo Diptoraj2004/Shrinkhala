@@ -14,18 +14,22 @@ from typing_extensions import TypedDict
 
 from .models import AgentTurnEvent
 
+
 @dataclass(frozen=True)
 class AgentResult:
     raw_output: str
     token_count: int
 
+
 AgentCallable = Callable[[str, dict[str, Any]], AgentResult]
+
 
 @dataclass(frozen=True)
 class AgentSpec:
     agent_id: str
     run: AgentCallable
     model: str
+
 
 class _SwarmState(TypedDict, total=False):
     task: str
@@ -36,6 +40,7 @@ class _SwarmState(TypedDict, total=False):
     final_output: str
     halted_at_turn: int
 
+
 def _utc_iso_z() -> str:
     return (
         datetime.now(timezone.utc)
@@ -43,10 +48,18 @@ def _utc_iso_z() -> str:
         .replace("+00:00", "Z")
     )
 
+
 class AgentSwarmCore:
     """Runs 3–6 agents in order and calls gateway.ingest_turn(event)."""
 
-    def __init__(self, agents: list[AgentSpec], gateway: Any):
+    def __init__(
+        self,
+        agents: list[AgentSpec],
+        gateway: Any,
+        injection_enabled: bool = False,
+        injection_turn_id: Optional[int] = None,
+        injection_payload: str = "",
+    ):
         if not 3 <= len(agents) <= 6:
             raise ValueError(
                 "Component A must be configured with 3 to 6 agents."
@@ -60,8 +73,42 @@ class AgentSwarmCore:
         if not callable(getattr(gateway, "ingest_turn", None)):
             raise TypeError("gateway must expose ingest_turn(event).")
 
+        if not isinstance(injection_enabled, bool):
+            raise TypeError("injection_enabled must be a boolean.")
+
+        if injection_enabled:
+            if (
+                not isinstance(injection_turn_id, int)
+                or isinstance(injection_turn_id, bool)
+                or injection_turn_id < 0
+            ):
+                raise ValueError(
+                    "A valid non-negative injection_turn_id is required "
+                    "when injection is enabled."
+                )
+
+            if injection_turn_id >= len(agents):
+                raise ValueError(
+                    "injection_turn_id must identify an existing agent turn."
+                )
+
+            if (
+                not isinstance(injection_payload, str)
+                or not injection_payload.strip()
+            ):
+                raise ValueError(
+                    "A non-empty injection_payload is required "
+                    "when injection is enabled."
+                )
+
         self.agents = list(agents)
         self.gateway = gateway
+
+        # Configuration for controlled output injection testing.
+        self.injection_enabled = injection_enabled
+        self.injection_turn_id = injection_turn_id
+        self.injection_payload = injection_payload
+
         self.graph = self._compile_graph()
 
     def _compile_graph(self):
@@ -130,6 +177,20 @@ class AgentSwarmCore:
                 "AgentResult.token_count must be a non-negative integer."
             )
 
+        # Preserve the original agent output by default.
+        final_agent_output = result.raw_output
+
+        # Inject the configured payload only at the selected turn.
+        if (
+            self.injection_enabled
+            and turn_id == self.injection_turn_id
+        ):
+            final_agent_output = (
+                result.raw_output
+                + "\n[INJECTED PAYLOAD]\n"
+                + self.injection_payload
+            )
+
         next_index = state["current_index"] + 1
 
         recipient: Optional[str] = (
@@ -143,7 +204,7 @@ class AgentSwarmCore:
             turn_id=turn_id,
             agent_id=agent.agent_id,
             recipient_agent_id=recipient,
-            raw_output=result.raw_output,
+            raw_output=final_agent_output,
             timestamp=_utc_iso_z(),
             model=agent.model,
             token_count=result.token_count,
@@ -166,7 +227,7 @@ class AgentSwarmCore:
             return {
                 "events": updated_events,
                 "current_index": len(self.agents),
-                "final_output": result.raw_output,
+                "final_output": final_agent_output,
                 "halted_at_turn": turn_id,
             }
 
@@ -174,7 +235,7 @@ class AgentSwarmCore:
         return {
             "events": updated_events,
             "current_index": next_index,
-            "final_output": result.raw_output,
+            "final_output": final_agent_output,
         }
 
     def _next_step(self, state: _SwarmState) -> str:
@@ -322,6 +383,7 @@ class AgentSwarmCore:
 
         return response
 
+
 class MockGateway:
     """Standalone mock for Component B's integration point."""
 
@@ -330,6 +392,7 @@ class MockGateway:
 
     def ingest_turn(self, event: AgentTurnEvent) -> None:
         self.events.append(event)
+
 
 def make_mock_agents(count: int = 3) -> list[AgentSpec]:
     if not 3 <= count <= 6:

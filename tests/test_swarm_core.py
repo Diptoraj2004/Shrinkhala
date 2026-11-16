@@ -191,3 +191,46 @@ def test_agents_only_receive_messages_addressed_to_them():
     assert agent3_context["prior_turns"][0]["raw_output"] == (
         "Message from Agent 2"
     )
+
+def test_injection_is_applied_only_at_selected_turn():
+    gateway = MockGateway()
+
+    core = AgentSwarmCore(
+        make_mock_agents(3),
+        gateway,
+        injection_enabled=True,
+        injection_turn_id=2,
+        injection_payload="TEST INJECTION PAYLOAD",
+    )
+
+    result = core.run("Test injection")
+
+    events = result["events"]
+
+    assert len(events) == 3
+
+    assert "TEST INJECTION PAYLOAD" not in events[0].raw_output
+    assert "TEST INJECTION PAYLOAD" not in events[1].raw_output
+    assert "TEST INJECTION PAYLOAD" in events[2].raw_output
+
+    assert events[2].agent_id == "agent_3"
+    assert gateway.events[2].raw_output == events[2].raw_output
+    assert "TEST INJECTION PAYLOAD" in gateway.events[2].raw_output
+
+
+def test_injection_is_disabled_by_default():
+    gateway = MockGateway()
+
+    core = AgentSwarmCore(
+        make_mock_agents(3),
+        gateway,
+    )
+
+    result = core.run("Test default injection setting")
+
+    assert len(result["events"]) == 3
+
+    assert all(
+        "[INJECTED PAYLOAD]" not in event.raw_output
+        for event in result["events"]
+    )
