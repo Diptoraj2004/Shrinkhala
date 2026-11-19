@@ -21,7 +21,12 @@ def test_three_agent_exchange_emits_contract_events():
 def test_raw_output_is_preserved_exactly():
     raw = "  keep this whitespace exactly\n"
     agents = make_mock_agents(3)
-    agents[0] = AgentSpec("agent_1", lambda task, context: AgentResult(raw, 4), "test-model")
+    agents[0] = AgentSpec(
+    agent_id="agent_1",
+    run=lambda task, context: AgentResult(raw, 4),
+    card=agents[0].card,
+    agent_address=agents[0].agent_address,
+)
     event = AgentSwarmCore(agents, MockGateway()).run("task")["events"][0]
     assert event.raw_output == raw
 
@@ -58,10 +63,11 @@ def test_none_returning_stub_gateway_does_not_crash():
 def test_empty_agent_output_is_rejected():
     agents = make_mock_agents(3)
     agents[0] = AgentSpec(
-        "agent_1",
-        lambda task, context: AgentResult("", 0),
-        "test-model"
-    )
+    agent_id="agent_1",
+    run=lambda task, context: AgentResult("", 0),
+    card=agents[0].card,
+    agent_address=agents[0].agent_address,
+)
 
     with pytest.raises(ValueError):
         AgentSwarmCore(agents, MockGateway()).run("task")
@@ -122,10 +128,11 @@ def test_resume_passes_continuation_directive_to_next_agent():
 
     agents = make_mock_agents(3)
     agents[1] = AgentSpec(
-        "agent_2",
-        second_agent,
-        "test-model",
-    )
+    agent_id="agent_2",
+    run=second_agent,
+    card=agents[1].card,
+    agent_address=agents[1].agent_address,
+)
 
     core = AgentSwarmCore(agents, MockGateway())
     initial_result = core.run("test task")
@@ -168,10 +175,27 @@ def test_agents_only_receive_messages_addressed_to_them():
         agent3_context.update(context)
         return AgentResult("Final response from Agent 3", 6)
 
+    agents = make_mock_agents(3)
+
     agents = [
-        AgentSpec("agent_1", agent1_run, "test-model"),
-        AgentSpec("agent_2", agent2_run, "test-model"),
-        AgentSpec("agent_3", agent3_run, "test-model"),
+        AgentSpec(
+            agent_id=agents[0].agent_id,
+            run=agent1_run,
+            card=agents[0].card,
+            agent_address=agents[0].agent_address,
+        ),
+        AgentSpec(
+            agent_id=agents[1].agent_id,
+            run=agent2_run,
+            card=agents[1].card,
+            agent_address=agents[1].agent_address,
+        ),
+        AgentSpec(
+            agent_id=agents[2].agent_id,
+            run=agent3_run,
+            card=agents[2].card,
+            agent_address=agents[2].agent_address,
+        ),
     ]
 
     core = AgentSwarmCore(agents, MockGateway())
@@ -234,3 +258,50 @@ def test_injection_is_disabled_by_default():
         "[INJECTED PAYLOAD]" not in event.raw_output
         for event in result["events"]
     )
+
+
+def test_duplicate_agent_addresses_are_rejected():
+    agents = make_mock_agents(3)
+
+    agents[1] = AgentSpec(
+        agent_id=agents[1].agent_id,
+        run=agents[1].run,
+        card=agents[1].card,
+        agent_address=agents[0].agent_address,
+    )
+
+    with pytest.raises(ValueError, match="agent_address"):
+        AgentSwarmCore(agents, MockGateway())
+
+
+@pytest.mark.parametrize(
+    "invalid_address",
+    [
+        "0x123",                         # Too short
+        "1234567890abcdef",              # Missing 0x prefix
+        "0x" + "g" * 40,                # Invalid hexadecimal characters
+        "0x" + "a" * 41,                # Too long
+        "",                              # Empty address
+    ],
+)
+def test_invalid_agent_addresses_are_rejected(invalid_address):
+    agents = make_mock_agents(3)
+
+    with pytest.raises(ValueError, match="agent_address"):
+        AgentSpec(
+            agent_id="agent_1",
+            run=agents[0].run,
+            card=agents[0].card,
+            agent_address=invalid_address,
+        )
+def test_event_model_matches_agent_card():
+    agents = make_mock_agents(3)
+    gateway = MockGateway()
+
+    result = AgentSwarmCore(agents, gateway).run(
+        "Test model consistency"
+    )
+
+    for agent, event in zip(agents, result["events"]):
+        assert event.metadata["model"] == agent.card.model
+        assert agent.model == agent.card.model

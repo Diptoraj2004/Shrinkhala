@@ -25,10 +25,57 @@ AgentCallable = Callable[[str, dict[str, Any]], AgentResult]
 
 
 @dataclass(frozen=True)
+class AgentCard:
+    name: str
+    skills: list[str]
+    model: str
+
+    def __post_init__(self):
+        if not isinstance(self.name, str) or not self.name.strip():
+            raise ValueError("Agent card name must be a non-empty string.")
+
+        if not isinstance(self.skills, list) or not all(
+            isinstance(skill, str) and skill.strip()
+            for skill in self.skills
+        ):
+            raise ValueError("Agent card skills must be a list of strings.")
+
+        if not isinstance(self.model, str) or not self.model.strip():
+            raise ValueError("Agent card model must be a non-empty string.")
+
+
+@dataclass(frozen=True)
 class AgentSpec:
     agent_id: str
     run: AgentCallable
-    model: str
+    card: AgentCard
+    agent_address: str
+
+    def __post_init__(self):
+        if not isinstance(self.agent_id, str) or not self.agent_id.strip():
+            raise ValueError("agent_id must be a non-empty string.")
+
+        if not isinstance(self.card, AgentCard):
+            raise TypeError("card must be an AgentCard.")
+
+        if not isinstance(self.agent_address, str):
+            raise ValueError("agent_address must be a string.")
+
+        if (
+            len(self.agent_address) != 42
+            or not self.agent_address.startswith("0x")
+            or any(
+                char not in "0123456789abcdefABCDEF"
+                for char in self.agent_address[2:]
+            )
+        ):
+            raise ValueError(
+                "agent_address must be 0x followed by 40 hexadecimal characters."
+            )
+
+    @property
+    def model(self) -> str:
+        return self.card.model
 
 
 class _SwarmState(TypedDict, total=False):
@@ -69,6 +116,12 @@ class AgentSwarmCore:
 
         if any(not value for value in ids) or len(set(ids)) != len(ids):
             raise ValueError("agent_id values must be non-empty and unique.")
+        addresses = [agent.agent_address.lower() for agent in agents]
+
+        if len(set(addresses)) != len(addresses):
+            raise ValueError(
+                "agent_address values must be unique across all agents."
+            )
 
         if not callable(getattr(gateway, "ingest_turn", None)):
             raise TypeError("gateway must expose ingest_turn(event).")
@@ -419,9 +472,14 @@ def make_mock_agents(count: int = 3) -> list[AgentSpec]:
 
     return [
         AgentSpec(
-            f"agent_{i}",
-            build_runner(i),
-            "mock-model",
+            agent_id=f"agent_{i}",
+            run=build_runner(i),
+            card=AgentCard(
+                name=f"Mock Agent {i}",
+                skills=["testing", "mock_execution"],
+                model="mock-model",
+            ),
+            agent_address=f"0x{i:040x}",
         )
         for i in range(1, count + 1)
     ]
