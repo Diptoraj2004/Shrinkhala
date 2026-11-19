@@ -10,3 +10,5 @@ build/
 dist/
 
 .venv312/
+
+test_image.png
