@@ -8,3 +8,7 @@ venv/
 .env.*
 build/
 dist/
+
+.venv312/
+
+test_image.png
