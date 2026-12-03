@@ -7,7 +7,7 @@ from .core import (
     make_mock_agents,
 )
 
-from .models import AgentTurnEvent
+from .models import AgentTurnEvent, SwarmRunResult
 
 __all__ = [
     "AgentResult",
@@ -17,4 +17,5 @@ __all__ = [
     "MockGateway",
     "make_mock_agents",
     "AgentTurnEvent",
+    "SwarmRunResult",
 ]

@@ -12,7 +12,7 @@ from uuid import uuid4
 from langgraph.graph import StateGraph, START, END
 from typing_extensions import TypedDict
 
-from .models import AgentTurnEvent
+from .models import AgentTurnEvent, SwarmRunResult
 
 
 @dataclass(frozen=True)
@@ -305,7 +305,7 @@ class AgentSwarmCore:
         self,
         task: str,
         context: Optional[dict[str, Any]] = None,
-    ) -> dict[str, Any]:
+    ) -> SwarmRunResult:
 
         if not isinstance(task, str) or not task.strip():
             raise ValueError("task must be a non-empty string.")
@@ -323,7 +323,7 @@ class AgentSwarmCore:
             }
         )
 
-        response = {
+        response: SwarmRunResult = {
             "session_id": session_id,
             "events": result["events"],
             "final_output": result["final_output"],
@@ -340,7 +340,7 @@ class AgentSwarmCore:
         rollback_to_turn_id: int,
         continuation_directive: str,
         kept_events: list[AgentTurnEvent],
-    ) -> dict[str, Any]:
+    ) -> SwarmRunResult:
 
         if not isinstance(session_id, str) or not session_id.strip():
             raise ValueError("session_id must be a non-empty string.")
@@ -425,7 +425,7 @@ class AgentSwarmCore:
             }
         )
 
-        response = {
+        response: SwarmRunResult = {
             "session_id": session_id,
             "events": result["events"],
             "final_output": result["final_output"],

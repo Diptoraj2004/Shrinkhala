@@ -305,3 +305,39 @@ def test_event_model_matches_agent_card():
     for agent, event in zip(agents, result["events"]):
         assert event.metadata["model"] == agent.card.model
         assert agent.model == agent.card.model
+def test_swarm_halts_at_turn_one():
+    from types import SimpleNamespace
+
+    class BlockingGateway:
+        def __init__(self):
+            self.events = []
+
+        def ingest_turn(self, event):
+            self.events.append(event)
+
+            return SimpleNamespace(
+                forwarded=event.turn_id != 1
+            )
+
+    gateway = BlockingGateway()
+
+    core = AgentSwarmCore(
+        make_mock_agents(3),
+        gateway,
+    )
+
+    result = core.run("Test gateway blocking at turn 1")
+
+    assert result["halted_at_turn"] == 1
+
+    assert len(result["events"]) == 2
+
+    assert len(gateway.events) == 2
+
+    assert [
+        event.turn_id for event in result["events"]
+    ] == [0, 1]
+
+    assert [
+        event.agent_id for event in result["events"]
+    ] == ["agent_1", "agent_2"]
