@@ -192,7 +192,14 @@ class AgentSwarmCore:
 
         agent = self.agents[state["current_index"]]
 
-        agent_context = dict(state.get("context", {}))
+        agent_context = {}
+
+        directive = state.get("context", {}).get(
+            "continuation_directive"
+        )
+
+        if directive is not None:
+            agent_context["continuation_directive"] = directive
 
         # Only expose messages addressed to the current agent.
         agent_context["prior_turns"] = [

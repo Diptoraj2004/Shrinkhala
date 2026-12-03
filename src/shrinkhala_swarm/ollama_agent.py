@@ -25,7 +25,17 @@ def make_ollama_runner(
                 ),
             }
         ]
+        directive = context.get("continuation_directive")
 
+        if directive:
+            messages.append(
+                {
+                    "role": "system",
+                    "content": (
+                        "Recovery directive: " + directive
+                    ),
+                }
+            )
         for turn in context.get("prior_turns", []):
             messages.append(
                 {

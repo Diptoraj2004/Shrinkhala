@@ -85,7 +85,17 @@ def make_vision_runner(
                 ),
             }
         ]
+        directive = context.get("continuation_directive")
 
+        if directive:
+            messages.append(
+                {
+                    "role": "system",
+                    "content": (
+                        "Recovery directive: " + directive
+                    ),
+                }
+            )
         # Preserve directed context from earlier agents.
         for previous in context.get("prior_turns", []):
             messages.append(

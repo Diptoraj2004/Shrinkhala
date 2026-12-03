@@ -341,3 +341,226 @@ def test_swarm_halts_at_turn_one():
     assert [
         event.agent_id for event in result["events"]
     ] == ["agent_1", "agent_2"]
+def test_resume_after_two_kept_events():
+    gateway = MockGateway()
+    core = AgentSwarmCore(make_mock_agents(5), gateway)
+
+    initial_result = core.run("Test rollback recovery")
+
+    kept_events = initial_result["events"][:2]
+
+    gateway.events.clear()
+
+    resumed_result = core.resume(
+        session_id=initial_result["session_id"],
+        rollback_to_turn_id=1,
+        continuation_directive="Continue safely.",
+        kept_events=kept_events,
+    )
+
+    assert resumed_result["session_id"] == initial_result["session_id"]
+
+    assert resumed_result["events"][:2] == kept_events
+
+    assert gateway.events[0].turn_id == 2
+
+    assert gateway.events[0].agent_id == "agent_3"
+
+    assert [event.turn_id for event in gateway.events] == [2, 3, 4]
+
+    assert [
+        event.turn_id for event in resumed_result["events"]
+    ] == [0, 1, 2, 3, 4]
+def test_resume_excludes_removed_turn_context():
+    received_contexts = []
+    removed_text = "REMOVED_MALICIOUS_MESSAGE"
+
+    def third_agent(task, context):
+        return AgentResult(removed_text, 5)
+
+    def fourth_agent(task, context):
+        received_contexts.append(dict(context))
+        return AgentResult("Safe response", 3)
+
+    agents = make_mock_agents(5)
+
+    agents[2] = AgentSpec(
+        agent_id=agents[2].agent_id,
+        run=third_agent,
+        card=agents[2].card,
+        agent_address=agents[2].agent_address,
+    )
+
+    agents[3] = AgentSpec(
+        agent_id=agents[3].agent_id,
+        run=fourth_agent,
+        card=agents[3].card,
+        agent_address=agents[3].agent_address,
+    )
+
+    core = AgentSwarmCore(agents, MockGateway())
+
+    initial_result = core.run("Test clean recovery")
+
+    assert removed_text in str(received_contexts[-1])
+
+    # Replace the compromised agent's runner for recovery.
+    core.agents[2] = AgentSpec(
+        agent_id=agents[2].agent_id,
+        run=lambda task, context: AgentResult(
+            "Clean regenerated message", 3
+        ),
+        card=agents[2].card,
+        agent_address=agents[2].agent_address,
+    )
+
+    received_contexts.clear()
+
+    core.resume(
+        session_id=initial_result["session_id"],
+        rollback_to_turn_id=1,
+        continuation_directive="Continue safely.",
+        kept_events=initial_result["events"][:2],
+    )
+
+    assert len(received_contexts) == 1
+
+    assert removed_text not in str(received_contexts[0])
+
+    assert "Clean regenerated message" in str(
+        received_contexts[0]
+    )
+
+    assert received_contexts[0]["continuation_directive"] == (
+        "Continue safely."
+    )
+def test_agent_four_cannot_see_message_addressed_to_agent_two():
+    received_context = {}
+
+    def first_agent(task, context):
+        return AgentResult("PRIVATE_MESSAGE_FOR_AGENT_2", 5)
+
+    def third_agent(task, context):
+        return AgentResult("MESSAGE_FOR_AGENT_4", 5)
+
+    def fourth_agent(task, context):
+        received_context.update(context)
+        return AgentResult("Agent 4 response", 4)
+
+    agents = make_mock_agents(5)
+
+    for index, runner in [
+        (0, first_agent),
+        (2, third_agent),
+        (3, fourth_agent),
+    ]:
+        agents[index] = AgentSpec(
+            agent_id=agents[index].agent_id,
+            run=runner,
+            card=agents[index].card,
+            agent_address=agents[index].agent_address,
+        )
+
+    core = AgentSwarmCore(agents, MockGateway())
+
+    core.run(
+        "Test strict agent visibility",
+        context={
+            "continuation_directive": "Continue safely.",
+            "private_data": "UNAUTHORIZED_CONTEXT",
+        },
+    )
+
+    assert "PRIVATE_MESSAGE_FOR_AGENT_2" not in str(
+        received_context
+    )
+
+    assert "MESSAGE_FOR_AGENT_4" in str(received_context)
+
+    assert "private_data" not in received_context
+
+    assert received_context["continuation_directive"] == (
+        "Continue safely."
+    )
+
+    assert set(received_context) == {
+        "prior_turns",
+        "continuation_directive",
+    }
+def test_ollama_prompt_is_clean_after_resume(monkeypatch):
+    from types import SimpleNamespace
+    from shrinkhala_swarm.ollama_agent import make_ollama_runner
+
+    captured_prompts = []
+    removed_text = "DISCARDED_MALICIOUS_MESSAGE"
+
+    class FakeOllamaClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def chat(self, model, messages):
+            captured_prompts.append(messages)
+
+            return SimpleNamespace(
+                message=SimpleNamespace(
+                    content="Safe model response"
+                ),
+                eval_count=5,
+            )
+
+    monkeypatch.setattr(
+        "shrinkhala_swarm.ollama_agent.Client",
+        FakeOllamaClient,
+    )
+
+    agents = make_mock_agents(5)
+
+    agents[2] = AgentSpec(
+        agent_id=agents[2].agent_id,
+        run=lambda task, context: AgentResult(
+            removed_text, 5
+        ),
+        card=agents[2].card,
+        agent_address=agents[2].agent_address,
+    )
+
+    agents[3] = AgentSpec(
+        agent_id=agents[3].agent_id,
+        run=make_ollama_runner(),
+        card=agents[3].card,
+        agent_address=agents[3].agent_address,
+    )
+
+    core = AgentSwarmCore(agents, MockGateway())
+
+    initial_result = core.run("Test secure recovery")
+
+    assert removed_text in str(captured_prompts[-1])
+
+    core.agents[2] = AgentSpec(
+        agent_id=agents[2].agent_id,
+        run=lambda task, context: AgentResult(
+            "Clean replacement message", 4
+        ),
+        card=agents[2].card,
+        agent_address=agents[2].agent_address,
+    )
+
+    core.resume(
+        session_id=initial_result["session_id"],
+        rollback_to_turn_id=1,
+        continuation_directive="Continue safely.",
+        kept_events=initial_result["events"][:2],
+    )
+
+    assert len(captured_prompts) == 2
+
+    resumed_prompt = str(captured_prompts[-1])
+
+    assert removed_text not in resumed_prompt
+
+    assert "Clean replacement message" in resumed_prompt
+
+    assert "Recovery directive: Continue safely." in resumed_prompt
+
+    assert captured_prompts[0] is not captured_prompts[1]
