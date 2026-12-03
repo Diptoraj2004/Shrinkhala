@@ -1,0 +1,62 @@
+[
+  {
+    "agent_id": "agent_1",
+    "card": {
+      "name": "Mock Agent 1",
+      "skills": [
+        "testing",
+        "mock_execution"
+      ],
+      "model": "mock-model"
+    },
+    "agent_address": "0xC20D9fa4e1B1a377f4Ed7D3c0C944ad7D907D4ca"
+  },
+  {
+    "agent_id": "agent_2",
+    "card": {
+      "name": "Mock Agent 2",
+      "skills": [
+        "testing",
+        "mock_execution"
+      ],
+      "model": "mock-model"
+    },
+    "agent_address": "0xE6CD890362db5DbF5788E7a959B2ADef15b4a950"
+  },
+  {
+    "agent_id": "agent_3",
+    "card": {
+      "name": "Mock Agent 3",
+      "skills": [
+        "testing",
+        "mock_execution"
+      ],
+      "model": "mock-model"
+    },
+    "agent_address": "0x8561233C66679255581D5B925a5651e52925e48e"
+  },
+  {
+    "agent_id": "agent_4",
+    "card": {
+      "name": "Mock Agent 4",
+      "skills": [
+        "testing",
+        "mock_execution"
+      ],
+      "model": "mock-model"
+    },
+    "agent_address": "0x72eB8C25D0DAE625879f9FDfa7F7366ee1c0912B"
+  },
+  {
+    "agent_id": "agent_5",
+    "card": {
+      "name": "Mock Agent 5",
+      "skills": [
+        "testing",
+        "mock_execution"
+      ],
+      "model": "mock-model"
+    },
+    "agent_address": "0x299c4287aCb519390d1c60a989850092e940674f"
+  }
+]
