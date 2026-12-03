@@ -564,3 +564,52 @@ def test_ollama_prompt_is_clean_after_resume(monkeypatch):
     assert "Recovery directive: Continue safely." in resumed_prompt
 
     assert captured_prompts[0] is not captured_prompts[1]
+def test_fallback_runner_recovers_from_model_failure(monkeypatch):
+    from shrinkhala_swarm import fallback_agent
+
+    def fake_make_runner(model):
+        def run(task, context):
+            raise RuntimeError("Simulated model failure")
+
+        return run
+
+    monkeypatch.setattr(
+        fallback_agent,
+        "make_ollama_runner",
+        fake_make_runner,
+    )
+
+    runner = fallback_agent.make_fallback_runner(
+        fallback_enabled=True,
+    )
+
+    result = runner("Test fallback", {})
+
+    assert result.actual_model == "mock-model"
+    assert "[Mock Fallback]" in result.raw_output
+    assert result.token_count > 0
+
+def test_fallback_disabled_propagates_error(monkeypatch):
+    from shrinkhala_swarm import fallback_agent
+
+    def fake_make_runner(model):
+        def run(task, context):
+            raise RuntimeError("Simulated model failure")
+
+        return run
+
+    monkeypatch.setattr(
+        fallback_agent,
+        "make_ollama_runner",
+        fake_make_runner,
+    )
+
+    runner = fallback_agent.make_fallback_runner(
+        fallback_enabled=False,
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Simulated model failure",
+    ):
+        runner("Test fallback", {})

@@ -19,6 +19,7 @@ from .models import AgentTurnEvent, SwarmRunResult
 class AgentResult:
     raw_output: str
     token_count: int
+    actual_model: Optional[str] = None
 
 
 AgentCallable = Callable[[str, dict[str, Any]], AgentResult]
@@ -266,7 +267,7 @@ class AgentSwarmCore:
             recipient_agent_id=recipient,
             raw_output=final_agent_output,
             timestamp=_utc_iso_z(),
-            model=agent.model,
+            model=result.actual_model or agent.model,
             token_count=result.token_count,
             latency_ms=latency_ms,
         )
