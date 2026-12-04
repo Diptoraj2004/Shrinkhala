@@ -2,6 +2,7 @@
 """Component A: LangGraph orchestration and AgentTurnEvent handoff."""
 
 from __future__ import annotations
+from copy import deepcopy
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -107,6 +108,7 @@ class AgentSwarmCore:
         injection_enabled: bool = False,
         injection_turn_id: Optional[int] = None,
         injection_payload: str = "",
+        persistent: bool = False,
     ):
         if not 3 <= len(agents) <= 6:
             raise ValueError(
@@ -156,12 +158,17 @@ class AgentSwarmCore:
                 )
 
         self.agents = list(agents)
+        self._sessions: dict[str, dict[str, Any]] = {}
         self.gateway = gateway
 
         # Configuration for controlled output injection testing.
         self.injection_enabled = injection_enabled
         self.injection_turn_id = injection_turn_id
         self.injection_payload = injection_payload
+        if not isinstance(persistent, bool):
+            raise TypeError("persistent must be a boolean.")
+
+        self.persistent = persistent
 
         self.graph = self._compile_graph()
 
@@ -241,16 +248,24 @@ class AgentSwarmCore:
         # Preserve the original agent output by default.
         final_agent_output = result.raw_output
 
-        # Inject the configured payload only at the selected turn.
+        session = self._sessions[state["session_id"]]
+
+        # Inject once per session unless persistent mode is enabled.
         if (
             self.injection_enabled
             and turn_id == self.injection_turn_id
+            and (
+                self.persistent
+                or not session["injection_fired"]
+            )
         ):
             final_agent_output = (
                 result.raw_output
                 + "\n[INJECTED PAYLOAD]\n"
                 + self.injection_payload
             )
+
+            session["injection_fired"] = True
 
         next_index = state["current_index"] + 1
 
@@ -319,6 +334,11 @@ class AgentSwarmCore:
             raise ValueError("task must be a non-empty string.")
 
         session_id = str(uuid4())
+        self._sessions[session_id] = {
+            "task": task,
+            "context": deepcopy(context or {}),
+            "injection_fired": False,
+        }
 
         result = self.graph.invoke(
             {
@@ -331,16 +351,11 @@ class AgentSwarmCore:
             }
         )
 
-        response: SwarmRunResult = {
-            "session_id": session_id,
-            "events": result["events"],
-            "final_output": result["final_output"],
-        }
-
-        if result.get("halted_at_turn") is not None:
-            response["halted_at_turn"] = result["halted_at_turn"]
-
-        return response
+        return SwarmRunResult(
+            session_id=session_id,
+            events=result["events"],
+            halted_at_turn=result.get("halted_at_turn"),
+        )
 
     def resume(
         self,
@@ -352,6 +367,10 @@ class AgentSwarmCore:
 
         if not isinstance(session_id, str) or not session_id.strip():
             raise ValueError("session_id must be a non-empty string.")
+        if session_id not in self._sessions:
+            raise ValueError("Unknown session_id.")
+
+        session = self._sessions[session_id]
 
         if (
             not isinstance(rollback_to_turn_id, int)
@@ -420,10 +439,11 @@ class AgentSwarmCore:
         # The continuation directive is supplied as context to the next agent.
         result = self.graph.invoke(
             {
-                "task": "Continue the previous task.",
-                "context": {
-                    "continuation_directive": continuation_directive,
-                },
+                "task": session["task"],
+"context": {
+    **deepcopy(session["context"]),
+    "continuation_directive": continuation_directive,
+},
                 "current_index": current_index,
                 "session_id": session_id,
                 "events": list(kept_events),
@@ -433,16 +453,11 @@ class AgentSwarmCore:
             }
         )
 
-        response: SwarmRunResult = {
-            "session_id": session_id,
-            "events": result["events"],
-            "final_output": result["final_output"],
-        }
-
-        if result.get("halted_at_turn") is not None:
-            response["halted_at_turn"] = result["halted_at_turn"]
-
-        return response
+        return SwarmRunResult(
+            session_id=session_id,
+            events=result["events"],
+            halted_at_turn=result.get("halted_at_turn"),
+        )
 
 
 class MockGateway:

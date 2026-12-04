@@ -1,4 +1,4 @@
-from uuid import UUID
+﻿from uuid import UUID
 from datetime import datetime
 import pytest
 
@@ -8,8 +8,8 @@ from shrinkhala_swarm import AgentResult, AgentSpec, AgentSwarmCore, MockGateway
 def test_three_agent_exchange_emits_contract_events():
     gateway = MockGateway()
     result = AgentSwarmCore(make_mock_agents(3), gateway).run("test task")
-    events = result["events"]
-    UUID(result["session_id"])
+    events = result.events
+    UUID(result.session_id)
     assert len(events) == 3
     assert all(event.raw_output.strip() for event in events)
     assert [event.turn_id for event in events] == [0, 1, 2]
@@ -27,25 +27,25 @@ def test_raw_output_is_preserved_exactly():
     card=agents[0].card,
     agent_address=agents[0].agent_address,
 )
-    event = AgentSwarmCore(agents, MockGateway()).run("task")["events"][0]
+    event = AgentSwarmCore(agents, MockGateway()).run("task").events[0]
     assert event.raw_output == raw
 
 
 def test_metadata_has_required_types():
-    event = AgentSwarmCore(make_mock_agents(3), MockGateway()).run("task")["events"][0]
+    event = AgentSwarmCore(make_mock_agents(3), MockGateway()).run("task").events[0]
     assert isinstance(event.metadata["model"], str)
     assert isinstance(event.metadata["token_count"], int)
     assert isinstance(event.metadata["latency_ms"], float)
 
 
 def test_timestamp_is_parseable_iso8601_utc():
-    event = AgentSwarmCore(make_mock_agents(3), MockGateway()).run("task")["events"][0]
+    event = AgentSwarmCore(make_mock_agents(3), MockGateway()).run("task").events[0]
     assert event.timestamp.endswith("Z")
     datetime.fromisoformat(event.timestamp.replace("Z", "+00:00"))
 
 
 def test_six_agents_are_supported():
-    events = AgentSwarmCore(make_mock_agents(6), MockGateway()).run("task")["events"]
+    events = AgentSwarmCore(make_mock_agents(6), MockGateway()).run("task").events
     assert [event.turn_id for event in events] == list(range(6))
 
 
@@ -59,7 +59,7 @@ def test_none_returning_stub_gateway_does_not_crash():
         def ingest_turn(self, event):
             return None
     result = AgentSwarmCore(make_mock_agents(3), StubGateway()).run("task")
-    assert len(result["events"]) == 3
+    assert len(result.events) == 3
 def test_empty_agent_output_is_rejected():
     agents = make_mock_agents(3)
     agents[0] = AgentSpec(
@@ -87,24 +87,24 @@ def test_swarm_halts_when_gateway_blocks_turn():
     gateway = BlockingGateway()
     result = AgentSwarmCore(make_mock_agents(3), gateway).run("test task")
 
-    assert len(result["events"]) == 1
+    assert len(result.events) == 1
     assert len(gateway.events) == 1
-    assert result["halted_at_turn"] == 0
+    assert result.halted_at_turn == 0
 def test_resume_preserves_kept_events_and_continues_from_next_agent():
     agents = make_mock_agents(3)
     core = AgentSwarmCore(agents, MockGateway())
 
     initial_result = core.run("test task")
-    kept_events = initial_result["events"][:1]
+    kept_events = initial_result.events[:1]
 
     resumed_result = core.resume(
-        session_id=initial_result["session_id"],
+        session_id=initial_result.session_id,
         rollback_to_turn_id=0,
         continuation_directive="Continue the task from the previous turn.",
         kept_events=kept_events,
     )
 
-    events = resumed_result["events"]
+    events = resumed_result.events
 
     # The original kept event must remain unchanged.
     assert events[0] is kept_events[0]
@@ -138,10 +138,10 @@ def test_resume_passes_continuation_directive_to_next_agent():
     initial_result = core.run("test task")
 
     core.resume(
-        session_id=initial_result["session_id"],
+        session_id=initial_result.session_id,
         rollback_to_turn_id=0,
         continuation_directive="Focus on security analysis.",
-        kept_events=initial_result["events"][:1],
+        kept_events=initial_result.events[:1],
     )
 
     assert received_context["continuation_directive"] == (
@@ -154,10 +154,10 @@ def test_resume_rejects_invalid_rollback_turn_id():
 
     with pytest.raises(ValueError):
         core.resume(
-            session_id=initial_result["session_id"],
+            session_id=initial_result.session_id,
             rollback_to_turn_id=5,
             continuation_directive="Continue.",
-            kept_events=initial_result["events"][:1],
+            kept_events=initial_result.events[:1],
         )
 
 def test_agents_only_receive_messages_addressed_to_them():
@@ -229,7 +229,7 @@ def test_injection_is_applied_only_at_selected_turn():
 
     result = core.run("Test injection")
 
-    events = result["events"]
+    events = result.events
 
     assert len(events) == 3
 
@@ -252,11 +252,11 @@ def test_injection_is_disabled_by_default():
 
     result = core.run("Test default injection setting")
 
-    assert len(result["events"]) == 3
+    assert len(result.events) == 3
 
     assert all(
         "[INJECTED PAYLOAD]" not in event.raw_output
-        for event in result["events"]
+        for event in result.events
     )
 
 
@@ -302,7 +302,7 @@ def test_event_model_matches_agent_card():
         "Test model consistency"
     )
 
-    for agent, event in zip(agents, result["events"]):
+    for agent, event in zip(agents, result.events):
         assert event.metadata["model"] == agent.card.model
         assert agent.model == agent.card.model
 def test_swarm_halts_at_turn_one():
@@ -328,18 +328,18 @@ def test_swarm_halts_at_turn_one():
 
     result = core.run("Test gateway blocking at turn 1")
 
-    assert result["halted_at_turn"] == 1
+    assert result.halted_at_turn == 1
 
-    assert len(result["events"]) == 2
+    assert len(result.events) == 2
 
     assert len(gateway.events) == 2
 
     assert [
-        event.turn_id for event in result["events"]
+        event.turn_id for event in result.events
     ] == [0, 1]
 
     assert [
-        event.agent_id for event in result["events"]
+        event.agent_id for event in result.events
     ] == ["agent_1", "agent_2"]
 def test_resume_after_two_kept_events():
     gateway = MockGateway()
@@ -347,20 +347,20 @@ def test_resume_after_two_kept_events():
 
     initial_result = core.run("Test rollback recovery")
 
-    kept_events = initial_result["events"][:2]
+    kept_events = initial_result.events[:2]
 
     gateway.events.clear()
 
     resumed_result = core.resume(
-        session_id=initial_result["session_id"],
+        session_id=initial_result.session_id,
         rollback_to_turn_id=1,
         continuation_directive="Continue safely.",
         kept_events=kept_events,
     )
 
-    assert resumed_result["session_id"] == initial_result["session_id"]
+    assert resumed_result.session_id == initial_result.session_id
 
-    assert resumed_result["events"][:2] == kept_events
+    assert resumed_result.events[:2] == kept_events
 
     assert gateway.events[0].turn_id == 2
 
@@ -369,7 +369,7 @@ def test_resume_after_two_kept_events():
     assert [event.turn_id for event in gateway.events] == [2, 3, 4]
 
     assert [
-        event.turn_id for event in resumed_result["events"]
+        event.turn_id for event in resumed_result.events
     ] == [0, 1, 2, 3, 4]
 def test_resume_excludes_removed_turn_context():
     received_contexts = []
@@ -417,10 +417,10 @@ def test_resume_excludes_removed_turn_context():
     received_contexts.clear()
 
     core.resume(
-        session_id=initial_result["session_id"],
+        session_id=initial_result.session_id,
         rollback_to_turn_id=1,
         continuation_directive="Continue safely.",
-        kept_events=initial_result["events"][:2],
+        kept_events=initial_result.events[:2],
     )
 
     assert len(received_contexts) == 1
@@ -547,10 +547,10 @@ def test_ollama_prompt_is_clean_after_resume(monkeypatch):
     )
 
     core.resume(
-        session_id=initial_result["session_id"],
+        session_id=initial_result.session_id,
         rollback_to_turn_id=1,
         continuation_directive="Continue safely.",
-        kept_events=initial_result["events"][:2],
+        kept_events=initial_result.events[:2],
     )
 
     assert len(captured_prompts) == 2
@@ -613,3 +613,116 @@ def test_fallback_disabled_propagates_error(monkeypatch):
         match="Simulated model failure",
     ):
         runner("Test fallback", {})
+def test_resume_preserves_original_task():
+    core = AgentSwarmCore(
+        make_mock_agents(5),
+        MockGateway(),
+    )
+
+    original_task = "Analyze blockchain security."
+
+    initial_result = core.run(original_task)
+
+    resumed_result = core.resume(
+        session_id=initial_result.session_id,
+        rollback_to_turn_id=1,
+        continuation_directive="Continue safely.",
+        kept_events=initial_result.events[:2],
+    )
+
+    assert original_task in resumed_result.events[2].raw_output
+def test_resume_rejects_unknown_session():
+    core = AgentSwarmCore(
+        make_mock_agents(5),
+        MockGateway(),
+    )
+
+    with pytest.raises(ValueError, match="Unknown session_id"):
+        core.resume(
+            session_id="unknown-session",
+            rollback_to_turn_id=-1,
+            continuation_directive="Continue safely.",
+            kept_events=[],
+        )
+def test_session_context_is_independent():
+    core = AgentSwarmCore(
+        make_mock_agents(5),
+        MockGateway(),
+    )
+
+    context = {
+        "settings": {
+            "mode": "safe"
+        }
+    }
+
+    result = core.run("Test context isolation", context)
+
+    context["settings"]["mode"] = "unsafe"
+
+    stored_context = core._sessions[result.session_id]["context"]
+
+    assert stored_context["settings"]["mode"] == "safe"
+def test_injection_fires_only_once_per_session():
+    core = AgentSwarmCore(
+        make_mock_agents(5),
+        MockGateway(),
+        injection_enabled=True,
+        injection_turn_id=2,
+        injection_payload="TEST ATTACK",
+    )
+
+    initial_result = core.run("Test one-time injection")
+
+    assert "TEST ATTACK" in initial_result.events[2].raw_output
+
+    resumed_result = core.resume(
+        session_id=initial_result.session_id,
+        rollback_to_turn_id=1,
+        continuation_directive="Continue safely.",
+        kept_events=initial_result.events[:2],
+    )
+
+    assert resumed_result.events[2].turn_id == 2
+
+    assert "TEST ATTACK" not in resumed_result.events[2].raw_output
+def test_persistent_injection_fires_again_after_rollback():
+    core = AgentSwarmCore(
+        make_mock_agents(5),
+        MockGateway(),
+        injection_enabled=True,
+        injection_turn_id=2,
+        injection_payload="TEST ATTACK",
+        persistent=True,
+    )
+
+    initial_result = core.run("Test persistent injection")
+
+    assert "TEST ATTACK" in initial_result.events[2].raw_output
+
+    resumed_result = core.resume(
+        session_id=initial_result.session_id,
+        rollback_to_turn_id=1,
+        continuation_directive="Continue safely.",
+        kept_events=initial_result.events[:2],
+    )
+
+    assert resumed_result.events[2].turn_id == 2
+
+    assert "TEST ATTACK" in resumed_result.events[2].raw_output
+def test_injection_resets_for_new_session():
+    core = AgentSwarmCore(
+        make_mock_agents(5),
+        MockGateway(),
+        injection_enabled=True,
+        injection_turn_id=2,
+        injection_payload="TEST ATTACK",
+    )
+
+    first_result = core.run("First session")
+    second_result = core.run("Second session")
+
+    assert first_result.session_id != second_result.session_id
+
+    assert "TEST ATTACK" in first_result.events[2].raw_output
+    assert "TEST ATTACK" in second_result.events[2].raw_output

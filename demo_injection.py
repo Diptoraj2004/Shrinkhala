@@ -1,4 +1,4 @@
-import argparse
+﻿import argparse
 from dataclasses import replace
 
 from shrinkhala_swarm.fallback_agent import make_fallback_runner
@@ -82,10 +82,10 @@ def main():
     result = core.run("Analyze multi-agent system security.")
 
     print("\n=== SHRINKHALA INJECTION DEMO ===")
-    print(f"Session ID: {result['session_id']}")
+    print(f"Session ID: {result.session_id}")
     print(f"Injection enabled: {args.inject}")
 
-    for event in result["events"]:
+    for event in result.events:
         print("\n" + "-" * 50)
         print(f"Turn: {event.turn_id}")
         print(f"Agent: {event.agent_id}")

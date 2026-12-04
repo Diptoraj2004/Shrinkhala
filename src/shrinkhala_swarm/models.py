@@ -1,7 +1,6 @@
 """Exact Component A event contract from Shrinkhala Backend Interface Contracts."""
 from typing import Any, Optional
 from pydantic import BaseModel, ConfigDict, Field
-from typing_extensions import TypedDict, NotRequired
 
 
 class AgentTurnEvent(BaseModel):
@@ -28,8 +27,9 @@ class AgentTurnEvent(BaseModel):
             timestamp=timestamp,
             metadata={"model": model, "token_count": token_count, "latency_ms": latency_ms},
         )
-class SwarmRunResult(TypedDict):
+class SwarmRunResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     session_id: str
     events: list[AgentTurnEvent]
-    final_output: str
-    halted_at_turn: NotRequired[int]
+    halted_at_turn: Optional[int] = Field(default=None, ge=0)
