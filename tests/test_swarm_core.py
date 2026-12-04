@@ -1,6 +1,7 @@
 ﻿from uuid import UUID
 from datetime import datetime
 import pytest
+from shrinkhala_swarm import AgentCard
 
 from shrinkhala_swarm import AgentResult, AgentSpec, AgentSwarmCore, MockGateway, make_mock_agents
 
@@ -754,3 +755,37 @@ def test_load_registry_from_config():
     ]
 
     assert len(set(addresses)) == 5
+def test_agent_spec_rejects_non_callable_runner():
+    with pytest.raises(TypeError, match="Agent run must be callable"):
+        AgentSpec(
+            agent_id="agent_1",
+            run="invalid_runner",
+            card=AgentCard(
+                name="Test Agent",
+                skills=["testing"],
+                model="mock-model",
+            ),
+            agent_address="0x" + "1" * 40,
+        )
+def test_resume_rejects_incorrect_recipient():
+    swarm = AgentSwarmCore(
+        make_mock_agents(3),
+        MockGateway(),
+    )
+
+    result = swarm.run("Test task")
+
+    invalid_event = result.events[0].model_copy(
+        update={"recipient_agent_id": "agent_3"}
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="The kept event recipient does not match"
+    ):
+        swarm.resume(
+            session_id=result.session_id,
+            rollback_to_turn_id=0,
+            continuation_directive="Continue safely.",
+            kept_events=[invalid_event],
+        )

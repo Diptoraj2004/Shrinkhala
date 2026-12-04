@@ -59,6 +59,8 @@ class AgentSpec:
 
         if not isinstance(self.card, AgentCard):
             raise TypeError("card must be an AgentCard.")
+        if not callable(self.run):
+            raise TypeError("Agent run must be callable.")
 
         if not isinstance(self.agent_address, str):
             raise ValueError("agent_address must be a string.")
@@ -416,6 +418,16 @@ class AgentSwarmCore:
                 raise ValueError(
                     "The kept event sequence does not match the configured agents."
                 )
+            expected_recipient = (
+                self.agents[index + 1].agent_id
+                if index + 1 < len(self.agents)
+                else None
+            )
+
+            if event.recipient_agent_id != expected_recipient:
+                raise ValueError(
+                    "The kept event recipient does not match the expected agent."
+                )
 
         if kept_events:
             if kept_events[-1].turn_id != rollback_to_turn_id:
@@ -440,10 +452,10 @@ class AgentSwarmCore:
         result = self.graph.invoke(
             {
                 "task": session["task"],
-"context": {
-    **deepcopy(session["context"]),
-    "continuation_directive": continuation_directive,
-},
+                "context": {
+                    **deepcopy(session["context"]),
+                    "continuation_directive": continuation_directive,
+                },
                 "current_index": current_index,
                 "session_id": session_id,
                 "events": list(kept_events),
