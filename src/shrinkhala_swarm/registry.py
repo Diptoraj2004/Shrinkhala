@@ -104,3 +104,5 @@ def load_agent_registry(
 
     validate_agent_registry(entries)
     return entries
+def load_registry(path: str | Path) -> list[dict[str, Any]]:
+    return load_agent_registry(path)

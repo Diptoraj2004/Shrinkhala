@@ -726,3 +726,31 @@ def test_injection_resets_for_new_session():
 
     assert "TEST ATTACK" in first_result.events[2].raw_output
     assert "TEST ATTACK" in second_result.events[2].raw_output
+def test_load_registry_from_config():
+    from pathlib import Path
+    from shrinkhala_swarm import load_registry
+
+    registry_path = (
+        Path(__file__).resolve().parents[1]
+        / "config"
+        / "agents.json"
+    )
+
+    agents = load_registry(registry_path)
+
+    assert len(agents) == 5
+
+    assert [agent["agent_id"] for agent in agents] == [
+        "agent_1",
+        "agent_2",
+        "agent_3",
+        "agent_4",
+        "agent_5",
+    ]
+
+    addresses = [
+        agent["agent_address"].lower()
+        for agent in agents
+    ]
+
+    assert len(set(addresses)) == 5

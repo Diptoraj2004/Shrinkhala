@@ -8,6 +8,7 @@ from .core import (
 )
 
 from .models import AgentTurnEvent, SwarmRunResult
+from .registry import load_registry
 
 __all__ = [
     "AgentResult",
@@ -18,4 +19,5 @@ __all__ = [
     "make_mock_agents",
     "AgentTurnEvent",
     "SwarmRunResult",
+    "load_registry",
 ]
