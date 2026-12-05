@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "shrinkhala-audit-trail"
 version = "0.1.0"
-description = "Component E audit trail and Agent Card attestation for Shrinkhala"
+description = "Component B gateway/hash chain and Component E audit trail for Shrinkhala"
 requires-python = ">=3.10"
 dependencies = [
     "pydantic>=2.7,<3",
