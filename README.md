@@ -114,14 +114,6 @@ python -m shrinkhala_blockchain.self_test
 
 Set `SHRINKHALA_DEPLOYMENT_FILE` when the deployment file is stored elsewhere. The first deployment may need an internet connection to install Solidity compiler 0.8.20. Do not commit `deployment.json`.
 
-## Team ownership
+## Technical review
 
-| Owner | Area |
-|---|---|
-| Debatreya | A: Agent swarm |
-| Bhumika | B: Gateway hash chain (review, validation and extensions; initial implementation by Dip) |
-| Lisa | C: Detection and healing |
-| Asitava | D: Blockchain |
-| Dip | E: Audit, pipeline, frontend and integration |
-
-See `docs/TEAM_CHECKLIST.md`, `INTEGRATION_STEPS.md` and `docs/PROJECT_STATE.md` for the current owner-by-owner work and acceptance criteria.
+The project checklist tracks component contracts, evaluation quality, external-service verification, privacy requirements and release acceptance. See docs/TEAM_CHECKLIST.md, INTEGRATION_STEPS.md and docs/PROJECT_STATE.md.
