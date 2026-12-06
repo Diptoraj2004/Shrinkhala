@@ -30,6 +30,7 @@ class AuditTrailEntry(BaseModel):
     entry_type: EntryType
     summary: str
     full_payload: dict[str, Any]
+    detection_status: str | None = None
     timestamp: str
 
     @field_validator("entry_id")
