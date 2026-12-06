@@ -401,8 +401,8 @@ def verify_safety_invariants(
 # POINTS 3 & 4: Rollback & Healing Engine
 # ==========================================
 
-def decide_healing(session_id: str, triggering_turn_id: int, chain: list) -> Tuple[HealingDirective, list]:
-    """Pure decision step: returns (directive, pruned_chain). Logging is done by the ledger (Point 10)."""
+def decide_healing_with_pruned_chain(session_id: str, triggering_turn_id: int, chain: list) -> Tuple[HealingDirective, list]:
+    """Internal helper returning the public directive plus its verified pruned chain."""
     affected = trace_dependencies(triggering_turn_id, chain)      # raises on contract violation
 
     # Checkpoint = latest VALID turn strictly before trigger. None -> genesis (0).
@@ -428,6 +428,14 @@ def decide_healing(session_id: str, triggering_turn_id: int, chain: list) -> Tup
         timestamp=_now(),
     )
     return directive, pruned
+
+
+def decide_healing(session_id: str, triggering_turn_id: int, chain: list) -> HealingDirective:
+    """Public Component C contract: return one HealingDirective."""
+    directive, _pruned_chain = decide_healing_with_pruned_chain(
+        session_id, triggering_turn_id, chain
+    )
+    return directive
 
 
 # ==========================================
@@ -521,7 +529,7 @@ def process_live_agent_turn(
     }
 
     if detection.detection_status == DetectionStatus.CONFIRMED_INJECTION:
-        directive, pruned = decide_healing(session_id, turn_id, chain)   # raises on contract violation
+        directive, pruned = decide_healing_with_pruned_chain(session_id, turn_id, chain)   # raises on contract violation
         entry = ledger.append(directive)
         payload.update(healing_triggered=True, directive=directive.model_dump(),
                        ledger_entry=entry.model_dump(), active_chain=pruned)
@@ -696,7 +704,7 @@ def run_self_test():
     print(" [Pass] Contract: missing agent_id/recipient_agent_id raises MissingChainFieldError everywhere")
 
     # ---- Points 3, 4, 6, 7, 8, 9
-    d, pruned = decide_healing("s", 3, chain)
+    d, pruned = decide_healing_with_pruned_chain("s", 3, chain)
     assert d.rollback_to_turn_id == 2 and d.affected_turn_ids == [3, 4, 8]
     assert {r.turn_id for r in pruned} == {0, 1, 2, 5, 6, 7}
     assert "restored to checkpoint turn 2" in d.continuation_directive
@@ -716,7 +724,7 @@ def run_self_test():
               T(turn_id=1, agent_id="b", recipient_agent_id="c", verification_status=X),
               T(turn_id=2, agent_id="c", recipient_agent_id="a"),
               T(turn_id=3, agent_id="a", recipient_agent_id="b")]
-    d2, pruned2 = decide_healing("s", 3, chain2)
+    d2, pruned2 = decide_healing_with_pruned_chain("s", 3, chain2)
     assert d2.rollback_to_turn_id == 2 and 1 not in {r.turn_id for r in pruned2}   # INVALID pruned
 
     for bad_args, label in [
