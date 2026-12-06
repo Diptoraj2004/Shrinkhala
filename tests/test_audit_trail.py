@@ -215,6 +215,9 @@ def test_list_sessions_summarizes_each_session_newest_first(fake_supabase: FakeS
     assert sessions[1].first_timestamp == "2026-10-18T14:32:07.000Z"
     assert sessions[1].last_timestamp == "2026-10-18T14:32:09.000Z"
     assert sessions[0].has_injection is False
+    # Summary metadata is copied to its own column; aggregation does not need
+    # to fetch the full_payload JSON containing raw_output.
+    assert fake_supabase.rows[2]["detection_status"] == "CONFIRMED_INJECTION"
 
 
 def test_log_accepts_canonical_entry(fake_supabase: FakeSupabase) -> None:
