@@ -93,13 +93,13 @@ The recorded experiment is a pipeline smoke experiment using mock agents and han
 
 ## Frontend
 
-Open `frontend/index.html` directly in a browser for the offline session replay. The bundled `frontend/sample_session.js` is a historical walkthrough whose slash step used a simulated signal; its metadata labels that fact. Run the frontend logic test with `node frontend/test_audit.js`. Live Supabase mode requires the project URL and publishable/anon key. The demo saves a new `sample_session.json` for the JSON-file opener and leaves the tracked fixture untouched by default; use `--update-frontend-fixture` only when you deliberately want to replace it.
+Open `frontend/index.html` directly in a browser for the offline session replay. The bundled `frontend/sample_session.js` is a historical walkthrough whose slash step used a simulated signal; its metadata labels that fact. Run the frontend logic test with `node frontend/test_audit.js`. Recorded and JSON-file modes work offline. Direct Live Supabase REST access is intentionally disabled until a session-authorized backend read endpoint is added. The demo saves a new `sample_session.json` for the JSON-file opener and leaves the tracked fixture untouched by default; use `--update-frontend-fixture` only when you deliberately want to replace it.
 
-**Privacy warning:** the supplied migration grants the browser `anon` role read access to the audit table. `full_payload` contains raw event data. Use synthetic demonstration sessions only until row-level access is restricted to the intended viewer/session. Never put the service-role key in the browser or in Git.
+**Privacy:** the fourth migration removes broad `anon` and `authenticated` table read access. The browser must never receive the service-role key. Apply the migration before using any real audit data; verify access behavior in a disposable project first.
 
 ## Supabase
 
-Apply the three SQL migrations in filename order to a test project first. The third migration adds arrival-order `seq` and a browser read policy. It has not been independently executed against a live Postgres/Supabase project in this workspace. Backend writes use `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (or the explicitly configured `SUPABASE_KEY` fallback). Keep secrets in environment variables or Colab Secrets.
+Apply all four SQL migrations in filename order to a test project first. The fourth migration adds the `detection_status` summary column, backfills existing detection rows, and removes broad anonymous/authenticated reads. This migration has not been independently executed against a live Postgres/Supabase project in this workspace. Backend access requires `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only. Keep secrets in environment variables or Colab Secrets.
 
 ## Blockchain
 
