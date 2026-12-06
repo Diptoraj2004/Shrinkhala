@@ -113,6 +113,7 @@ def normalize_event(
         entry_type=entry_type,
         summary=summary,
         full_payload=payload,
+        detection_status=payload.get("detection_status"),
         timestamp=timestamp if timestamp is not None else utc_timestamp(),
     )
 
@@ -136,31 +137,40 @@ def get_timeline(session_id: str, after_seq: int | None = None) -> list[AuditTra
 
 
 def list_sessions() -> list[SessionSummary]:
-    """One summary per session, most recently active first."""
-    response = (
-        _supabase_client()
-        .table("audit_trail")
-        .select("session_id,timestamp,entry_type,full_payload")
-        .order("seq")
-        .execute()
-    )
-    if not isinstance(response.data, list):
-        raise RuntimeError("Supabase returned an invalid audit_trail result")
+    """One summary per session, most recently active first.
+
+    Fetches only summary columns and pages results so this dashboard operation
+    never downloads raw agent outputs or the full audit payload.
+    """
+    page_size = 500
+    offset = 0
     sessions: dict[str, dict[str, Any]] = {}
-    for row in response.data:
-        if row.get("session_id") is None:
-            continue
-        info = sessions.setdefault(
-            row["session_id"],
-            {"first": row["timestamp"], "last": row["timestamp"], "count": 0, "injection": False},
+    while True:
+        response = (
+            _supabase_client()
+            .table("audit_trail")
+            .select("session_id,timestamp,entry_type,detection_status")
+            .order("seq")
+            .range(offset, offset + page_size - 1)
+            .execute()
         )
-        info["first"] = min(info["first"], row["timestamp"])
-        info["last"] = max(info["last"], row["timestamp"])
-        info["count"] += 1
-        if row["entry_type"] == "DETECTION" and (
-            row["full_payload"].get("detection_status") == "CONFIRMED_INJECTION"
-        ):
-            info["injection"] = True
+        if not isinstance(response.data, list):
+            raise RuntimeError("Supabase returned an invalid audit_trail result")
+        for row in response.data:
+            if row.get("session_id") is None:
+                continue
+            info = sessions.setdefault(
+                row["session_id"],
+                {"first": row["timestamp"], "last": row["timestamp"], "count": 0, "injection": False},
+            )
+            info["first"] = min(info["first"], row["timestamp"])
+            info["last"] = max(info["last"], row["timestamp"])
+            info["count"] += 1
+            if row["entry_type"] == "DETECTION" and row.get("detection_status") == "CONFIRMED_INJECTION":
+                info["injection"] = True
+        if len(response.data) < page_size:
+            break
+        offset += page_size
     summaries = [
         SessionSummary(
             session_id=sid,
