@@ -17,6 +17,20 @@ test("sha256 matches node crypto on awkward inputs", () => {
   for (const text of inputs) assert.strictEqual(Audit.sha256Hex(text), crypto.createHash("sha256").update(text, "utf8").digest("hex"), text.slice(0, 20));
 });
 
+test("version 2 hashes bind the recipient as well as the sender", () => {
+  const event = {
+    session_id: "a1b2c3d4-e5f6-4789-a012-3456789abcde",
+    turn_id: 0,
+    agent_id: "agent_a",
+    recipient_agent_id: "agent_b",
+    raw_output: "clean",
+    timestamp: "2026-12-06T00:00:00.000Z",
+  };
+  const original = Audit.linkHash("GENESIS", event, 2);
+  const changed = Audit.linkHash("GENESIS", { ...event, recipient_agent_id: "agent_c" }, 2);
+  assert.notStrictEqual(original, changed);
+});
+
 test("the recorded session replays and its chain verifies from the raw text", () => {
   const analysis = Audit.analyze(sample.entries);
   assert.strictEqual(analysis.attempts.length, 6);          // turns 0,1,2,(2 again),3,4
