@@ -95,7 +95,7 @@ def test_truncate_rejects_missing_target_without_mutating_chain() -> None:
     session_id = str(uuid4())
     ingest_turn(make_event(session_id, 0))
 
-    with pytest.raises(ValueError, match="does not exist"):
+    with pytest.raises(ValueError, match="not in the chain"):
         truncate_chain(session_id, rollback_to_turn_id=1)
 
     assert [record.turn_id for record in get_chain(session_id)] == [0]
