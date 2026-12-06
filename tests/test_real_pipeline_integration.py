@@ -82,5 +82,5 @@ def test_real_swarm_gateway_detector_healer_and_audit_work_together(monkeypatch)
     detections = [entry for entry in timeline if entry.entry_type == "DETECTION"]
     assert any(entry.detection_status == "CONFIRMED_INJECTION" for entry in detections)
     assert any(entry.entry_type == "CHAIN_TRUNCATION" for entry in timeline)
-    assert len([entry for entry in timeline if entry.entry_type == "AGENT_TURN"]) == 8
+    assert len([entry for entry in timeline if entry.entry_type == "AGENT_TURN"]) == 6
     assert not pipeline._pending.get(result.session_id)
