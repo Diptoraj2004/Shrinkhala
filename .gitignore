@@ -11,3 +11,9 @@ build/
 dist/
 deployment.json
 sample_session.json
+# Local-only evaluation data and exported benchmark payloads
+eval/local_data/
+eval/exports/
+datasets/raw/
+datasets/processed/
+payload_exports/
