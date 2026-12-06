@@ -1,7 +1,7 @@
 # Shrinkhala Backend: Interface Contract
 
-**Version 2.3 | 2026-12-05**
-Supersedes v2.2 (2026-12-04), v2.1 (2026-11-19), v2.0 (2026-11-15) and v1.0 (Pre-Puja Freeze, 2026-10-06). Status: integration contract; changes follow the process in Section 9.
+**Version 2.4 | 2026-12-06**
+Supersedes v2.3 (2026-12-05), v2.2 (2026-12-04), v2.1 (2026-11-19), v2.0 (2026-11-15) and v1.0 (Pre-Puja Freeze, 2026-10-06). Status: integration contract; changes follow the process in Section 9.
 
 ## Purpose and rules
 
@@ -18,6 +18,16 @@ One rule above the rest: if reality forces a deviation from a schema, write the 
 | 2.1 | 2026-11-19 | B and the pipeline were implemented and run end to end with the real C and D. D adopted epoch-versioned checkpoints. This version records what changed in the code. |
 | 2.2 | 2026-12-04 | A, C and D were merged and run with B, E and the pipeline for the first time. This version records the differences between the contract and the merged code. |
 | 2.3 | 2026-12-05 | Clarifies that A returns a validated Pydantic result object with a complete dictionary/JSON representation; slashing requires an explicitly supplied independent second signal. |
+| 2.4 | 2026-12-06 | Unifies B's public gateway API; introduces recipient-bound canonical-JSON hash v2 and immutable records; standardizes C's public healing return value; removes anonymous audit-table reads and adds metadata-only session summaries; tightens D's slash and duplicate-registration validation. |
+
+## What changed in v2.4
+
+| ID | Section | Change | Why | Owner |
+|---|---|---|---|---|
+| V24-01 | 2 | B has one canonical public implementation in `shrinkhala_gateway.chain`; `service.py` is a compatibility re-export. Hash version 2 commits to the previous hash, session, turn, sender, recipient, raw output and timestamp using sorted compact UTF-8 JSON. `GatewayChainRecord` is immutable and includes `hash_version=2`. | Removes the incompatible duplicate service path and prevents a recipient/sender edit from being detached from the authenticated handoff. | B |
+| V24-02 | 3 | Public `decide_healing()` returns `HealingDirective`. The explicitly named `decide_healing_with_pruned_chain()` helper is for callers that also need the retained chain. | Aligns the module and package-level contract. | C |
+| V24-03 | 4 | The contract rejects zero-value slashes and repeated slashing of an already unauthorized agent. Python validates confidence and stake inputs; duplicate registrations are accepted only when the stored Agent Card hash matches. | Prevents a zero-value call from disabling an agent and avoids treating a different card as an idempotent registration. | D |
+| V24-04 | 5, 8 | Audit rows gain a dedicated `detection_status` column; session summaries page over metadata-only fields. Migration `20261206170000_lock_down_audit_reads.sql` removes broad anon/authenticated table access. | Browser-side text masking is not data access control. Direct browser Live mode must remain disabled until an authenticated, session-scoped read API exists. | E |
 
 ## What changed in v2.3
 
@@ -33,7 +43,7 @@ One rule above the rest: if reality forces a deviation from a schema, write the 
 | V22-01 | 1 | **Superseded by V23-01.** The v2.2 text described a TypedDict result and an omitted halt key; the integrated Component A code now exposes a Pydantic model and a complete dictionary representation. | The contract is aligned with the current Component A implementation. | A, Dip |
 | V22-02 | 1 | A planted injection fires once per session. The turn re-run after a rollback is clean. | Without it the re-run turn was injected again and the session halted forever. | A |
 | V22-03 | 1 | `agents.json` is a JSON list of entries (an object with an `agents` list is also accepted). The path is passed to `load_registry`. The demo builds the registry from A's agent specs. | Matches A's file. | A, E |
-| V22-04 | 3 | `component_c.decide_healing` returns `(directive, pruned_chain)`. The contract says it returns the directive. `shrinkhala_detection.decide_healing` is a wrapper that returns the directive. C should change to match the contract, and the wrapper can then go. | A deviation that was found when the pipeline called it. | C |
+| V22-04 | 3 | **Closed in v2.4.** The module and package-level public `decide_healing()` now both return `HealingDirective`; callers needing the pruned list use the explicitly named helper. | Removes the return-type mismatch. | C |
 | V22-05 | 4 | D is a flat package, `shrinkhala_blockchain`, run from the repository root. V21-03 is closed: after a rollback to turn r, committing a turn at or before r reverts (self-test 10). | The nested layout could not be imported, and the loophole let a kept checkpoint be replaced. | D |
 | V22-06 | 8 | The frontend is implemented in `frontend/`. It reads the table over Supabase REST with the publishable key sent in the `apikey` header only. It runs from a file with no server, and replays a recorded session from `frontend/sample_session.js`. | Section 8 was a plan. | E |
 | V22-07 | n/a | `ollama` and `httpx` are declared in `pyproject.toml`. | A's agent adapters import them. | A |
@@ -208,8 +218,19 @@ import hashlib
 
 def compute_link_hash(previous_hash: str, event: AgentTurnEvent) -> str:
     """previous_hash is the prior turn's computed_hash, or the string "GENESIS" for turn 0."""
-    payload = f"{previous_hash}|{event.session_id}|{event.turn_id}|{event.agent_id}|{event.raw_output}|{event.timestamp}"
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    payload = {
+        "version": 2,
+        "previous_hash": previous_hash,
+        "session_id": event.session_id,
+        "turn_id": event.turn_id,
+        "agent_id": event.agent_id,
+        "recipient_agent_id": event.recipient_agent_id,
+        "raw_output": event.raw_output,
+        "timestamp": event.timestamp,
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                           ensure_ascii=False, allow_nan=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 ```
 
 ### Output schemas
@@ -221,6 +242,7 @@ class GatewayChainRecord(BaseModel):
     agent_id: str                       # new in v2 (V2-01), copied from the event
     recipient_agent_id: Optional[str]   # new in v2 (V2-01), copied from the event
     chain_position: int                 # 0-based index in the chain
+    hash_version: int = 2               # version 2 includes recipient_agent_id
     computed_hash: str
     previous_hash: str                  # 64-char hex, or "GENESIS"
     verification_status: VerificationStatus
@@ -241,6 +263,7 @@ class ChainTruncationResult(BaseModel):   # new in v2 (V2-03)
 def ingest_turn(event: AgentTurnEvent) -> GatewayChainRecord: ...
 def get_chain(session_id: str) -> list[GatewayChainRecord]: ...
 def truncate_chain(session_id: str, rollback_to_turn_id: int) -> ChainTruncationResult: ...
+def verify_chain(session_id: str) -> list[GatewayChainRecord]: ...
 ```
 
 `ingest_turn` checks that the new link chains onto the stored tip. `verification_status` reports whether the chain arithmetic is consistent, not whether the content is safe. `forwarded` is True when B returns the record; the pipeline sets it to False when C confirms an injection.
@@ -300,6 +323,7 @@ class HealingDirective(BaseModel):      # issued only when detection_status == C
 ```python
 def detect(raw_output: str, session_id: str, turn_id: int) -> InjectionDetectionResult: ...
 def decide_healing(session_id: str, triggering_turn_id: int, chain: list[GatewayChainRecord]) -> HealingDirective: ...
+def decide_healing_with_pruned_chain(session_id: str, triggering_turn_id: int, chain: list[GatewayChainRecord]) -> tuple[HealingDirective, list[GatewayChainRecord]]: ...
 ```
 
 `decide_healing` raises `ValueError` if a chain record lacks `agent_id` (V2-01, V2-09). Rollback rule: the latest turn with `verification_status == VALID` strictly before the triggering turn, or turn 0 if there is none. `affected_turn_ids` comes from forward tracing: a later turn is tainted when its sender is an infected agent, and the recipient of a tainted turn becomes infected. The triggering turn is always included. C raises `SafetyViolation` if any of its five safety invariants (I1 to I5) fails.
@@ -457,7 +481,7 @@ Security rules (V2-13):
 
 - Row-level security is enabled on `audit_trail`.
 - A trigger rejects `UPDATE` and `DELETE`, so the trail is append-only.
-- The `anon` role gets a select-only policy for the frontend. Writes use the backend secret key only.
+- No browser-facing `anon` or general `authenticated` select policy is enabled. Backend reads and writes use a server-side service-role credential; a session-authorized read API is required before Live browser access is enabled.
 
 ### Agent Card attestation
 
@@ -612,15 +636,15 @@ Pass criteria: both scenarios pass end to end with the real A, B, C, D and E, ag
 
 ## 8. Frontend data contract
 
-The frontend reads the `audit_trail` table directly with the Supabase publishable key. It never receives the secret key.
+The frontend must not read `audit_trail` directly with an anonymous/publishable key. Migration `20261206170000_lock_down_audit_reads.sql` revokes direct anon and authenticated table access. Any Live browser view must go through a server endpoint that authenticates the viewer and authorizes the requested session. The service-role key must never reach the browser.
 
-1. **Session list:** `list_sessions()` or the equivalent select, newest session first.
-2. **Timeline:** all rows for one session, ordered by `seq`.
-3. **Live updates:** poll every few seconds for rows with `seq` greater than the last one seen.
+1. **Session list:** server-side `list_sessions()` returns summaries newest-first, fetching only `session_id,timestamp,entry_type,detection_status` in pages.
+2. **Timeline:** a session-authorized backend endpoint returns rows for one authorized session, ordered by `seq`.
+3. **Live updates:** the authorized endpoint may poll for rows with `seq` greater than the last one seen.
 4. **Display:** show `summary` by default. Colour or tag by `source_component` (A to D) and `entry_type`. Mark rollback points, grey out turns listed in `affected_turn_ids`, and show `tx_hash` for chain events.
 5. **Safety rule:** do not render `full_payload.raw_output` for any turn whose detection status is not `CLEAN`, unless the viewer explicitly opens it, and then show a warning first.
 
-The frontend lives in `frontend/` and has three data sources: a recorded session, a JSON file, and live Supabase. It replays the session into turns, a live hash chain, rollbacks and chain events, and recomputes every link's SHA-256 in the browser from the stored text. Opening `frontend/index.html` from disk works with no server.
+The frontend lives in `frontend/` and supports a recorded session and a JSON file offline. It retains version-1 verification for the recorded historical fixture and version-2 verification for current chains. Direct Live Supabase REST reads are intentionally unavailable until the session-authorized backend endpoint is implemented. Opening `frontend/index.html` from disk works for offline sources.
 
 ## 9. Change process
 
