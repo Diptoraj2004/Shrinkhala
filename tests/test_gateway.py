@@ -84,9 +84,10 @@ def test_ingest_rejects_non_sequential_turn_without_mutating_chain() -> None:
     session_id = str(uuid4())
     ingest_turn(make_event(session_id, 0))
 
-    with pytest.raises(ValueError, match="expected turn_id 1"):
-        ingest_turn(make_event(session_id, 2))
+    rejected = ingest_turn(make_event(session_id, 2))
 
+    assert rejected.verification_status == VerificationStatus.INVALID
+    assert rejected.forwarded is False
     assert [record.turn_id for record in get_chain(session_id)] == [0]
 
 
