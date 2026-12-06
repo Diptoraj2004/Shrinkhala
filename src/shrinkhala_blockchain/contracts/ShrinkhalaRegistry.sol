@@ -99,6 +99,9 @@ contract ShrinkhalaRegistry {
     function slash(address agentAddress, uint256 amount, string calldata reason) external onlyOwner {
         Agent storage a = agents[agentAddress];
         require(a.registered, "unknown agent");
+        require(a.authorized, "agent not authorized");
+        require(a.stake > 0, "no stake left");
+        require(amount > 0, "zero slash");
         if (amount > a.stake) {
             amount = a.stake; // never go below zero
         }
