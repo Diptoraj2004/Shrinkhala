@@ -33,19 +33,19 @@ One rule above the rest: if reality forces a deviation from a schema, write the 
 
 | ID | Section | Change | Why | Owner |
 |---|---|---|---|---|
-| V23-01 | 1 | A returns `SwarmRunResult` as a Pydantic `BaseModel`. `halted_at_turn` is always present and defaults to `None`. Callers that need a plain dictionary use `result.model_dump(mode="json")`; the serialized mapping also always contains the key. The pipeline accepts either the canonical model or a mapping from a compatible stand-in. | Combines runtime validation with convenient JSON/dictionary interchange without maintaining two competing runtime result types. | A, Dip |
-| V23-02 | 6 | The pipeline's second-signal provider is optional and fail-closed. No slash occurs unless an explicit provider returns `True`; a synthetic provider may be used only in a clearly labelled demo. | The prior hard-coded `second_signal=True` was a placeholder, not independent corroboration. | Dip, D |
+| V23-01 | 1 | A returns `SwarmRunResult` as a Pydantic `BaseModel`. `halted_at_turn` is always present and defaults to `None`. Callers that need a plain dictionary use `result.model_dump(mode="json")`; the serialized mapping also always contains the key. The pipeline accepts either the canonical model or a mapping from a compatible stand-in. | Combines runtime validation with convenient JSON/dictionary interchange without maintaining two competing runtime result types. | A, Diptoraj |
+| V23-02 | 6 | The pipeline's second-signal provider is optional and fail-closed. No slash occurs unless an explicit provider returns `True`; a synthetic provider may be used only in a clearly labelled demo. | The prior hard-coded `second_signal=True` was a placeholder, not independent corroboration. | Diptoraj, D |
 
 ## What changed in v2.2
 
 | ID | Section | Change | Why | Owner |
 |---|---|---|---|---|
-| V22-01 | 1 | **Superseded by V23-01.** The v2.2 text described a TypedDict result and an omitted halt key; the integrated Component A code now exposes a Pydantic model and a complete dictionary representation. | The contract is aligned with the current Component A implementation. | A, Dip |
+| V22-01 | 1 | **Superseded by V23-01.** The v2.2 text described a TypedDict result and an omitted halt key; the integrated Component A code now exposes a Pydantic model and a complete dictionary representation. | The contract is aligned with the current Component A implementation. | A, Diptoraj |
 | V22-02 | 1 | A planted injection fires once per session. The turn re-run after a rollback is clean. | Without it the re-run turn was injected again and the session halted forever. | A |
 | V22-03 | 1 | `agents.json` is a JSON list of entries (an object with an `agents` list is also accepted). The path is passed to `load_registry`. The demo builds the registry from A's agent specs. | Matches A's file. | A, E |
 | V22-04 | 3 | **Closed in v2.4.** The module and package-level public `decide_healing()` now both return `HealingDirective`; callers needing the pruned list use the explicitly named helper. | Removes the return-type mismatch. | C |
 | V22-05 | 4 | D is a flat package, `shrinkhala_blockchain`, run from the repository root. V21-03 is closed: after a rollback to turn r, committing a turn at or before r reverts (self-test 10). | The nested layout could not be imported, and the loophole let a kept checkpoint be replaced. | D |
-| V22-06 | 8 | The frontend is implemented in `frontend/`. It reads the table over Supabase REST with the publishable key sent in the `apikey` header only. It runs from a file with no server, and replays a recorded session from `frontend/sample_session.js`. | Section 8 was a plan. | E |
+| V22-06 | 8 | **Superseded in v2.4.** The frontend's recorded and JSON-file modes remain offline-capable; direct Supabase REST reading with a publishable key has been disabled for privacy. | The old policy exposed full audit payloads to every anonymous client. | E |
 | V22-07 | n/a | `ollama` and `httpx` are declared in `pyproject.toml`. | A's agent adapters import them. | A |
 
 ## What changed in v2.1
@@ -57,7 +57,7 @@ One rule above the rest: if reality forces a deviation from a schema, write the 
 | V21-03 | 4 | **Closed in v2.2.** After a rollback to turn r, committing a turn at or below r in the new epoch must revert. Today it succeeds and replaces a checkpoint that was kept. | A kept checkpoint must not change. | D |
 | V21-04 | 6 | D's `SLASHED` and `REAUTHORIZED` records carry no session id. The pipeline attaches `session_id` and `related_turn_id` before logging them, so the session timeline shows them. | Without it, the timeline omitted both events. | E |
 | V21-05 | 1 | After `resume`, A rebuilds each agent's context from the kept events only. It must not reuse a model session or KV cache from before the rollback. | A rolled-back model can keep the rejected branch in its cache (project paper library: "Aborted but Not Forgotten", arXiv:2608.15939; not re-read for this contract). | A |
-| V21-06 | 5 | E is implemented: `seq` ordering, `after_seq`, `list_sessions`, `CHAIN_TRUNCATION`, and a select-only policy for the frontend (migration `20261115100000`). `log` never sends `seq`. | V2-06, V2-13. | E |
+| V21-06 | 5 | E added `seq` ordering, `after_seq`, `list_sessions` and `CHAIN_TRUNCATION`. Its original anonymous frontend read policy was revoked in v2.4. `log` never sends `seq`. | V2-06, V2-13. | E |
 
 ## What changed in v2
 
@@ -215,6 +215,7 @@ This must be byte-for-byte identical wherever it is implemented.
 
 ```python
 import hashlib
+import json
 
 def compute_link_hash(previous_hash: str, event: AgentTurnEvent) -> str:
     """previous_hash is the prior turn's computed_hash, or the string "GENESIS" for turn 0."""
@@ -323,6 +324,7 @@ class HealingDirective(BaseModel):      # issued only when detection_status == C
 ```python
 def detect(raw_output: str, session_id: str, turn_id: int) -> InjectionDetectionResult: ...
 def decide_healing(session_id: str, triggering_turn_id: int, chain: list[GatewayChainRecord]) -> HealingDirective: ...
+def decide_healing_with_pruned_chain(session_id: str, triggering_turn_id: int, chain: list[GatewayChainRecord]) -> tuple[HealingDirective, list[GatewayChainRecord]]: ...
 def decide_healing_with_pruned_chain(session_id: str, triggering_turn_id: int, chain: list[GatewayChainRecord]) -> tuple[HealingDirective, list[GatewayChainRecord]]: ...
 ```
 
@@ -454,7 +456,8 @@ class AuditTrailEntry(BaseModel):
     entry_type: str                  # "AGENT_TURN" | "HASH_VERIFIED" | "DETECTION" | "HEALING_DIRECTIVE"
                                      # | "CHAIN_EVENT" | "CHAIN_TRUNCATION"   (last one new in v2)
     summary: str                     # one line, human-readable; what the frontend shows by default
-    full_payload: dict               # the original event object, for drill-down
+    full_payload: dict               # the original event object, for server-authorized drill-down
+    detection_status: Optional[str]   # indexed metadata; added in v2.4
     timestamp: str                   # source timestamp, for display only
 ```
 
@@ -617,7 +620,7 @@ Scenario 2, late detection (contagion has already spread). All five turns exist,
 |---|---|
 | Healing | `rollback_to_turn_id == 1`, `affected_turn_ids == [2, 3, 4]`. |
 
-Pass criteria: both scenarios pass end to end with the real A, B, C, D and E, against a real Supabase project and a local EVM node.
+Target pass criteria (not yet demonstrated): both scenarios pass end to end with real A, B, C, D and E, against a disposable Supabase project and a freshly deployed local EVM node. The current automated regression test covers A+B+C+E with deterministic test agents and an in-memory audit store; the Anvil/Supabase integration run remains outstanding.
 
 ## 7. Open questions (not frozen)
 
@@ -625,7 +628,7 @@ Pass criteria: both scenarios pass end to end with the real A, B, C, D and E, ag
 |---|---|---|---|
 | O-1 | Rollback-target selection. "Last valid turn before the trigger" is the simplest correct rule, not necessarily the best. | C | Simple rule. |
 | O-2 | Detector implementation. The schema is frozen, the internals are not. | C | Regex baseline `regex-v1`, to be improved; a trained classifier is planned. |
-| O-3 | Re-run turns reuse turn ids after a rollback. | D | **Resolved in v2.1** with epochs (V21-02). The loophole V21-03 remains. |
+| O-3 | Re-run turns reuse turn ids after a rollback. | D | **Resolved in v2.2**: the contract rejects rewrites at or before the rollback point in a new epoch (V21-03). |
 | O-4 | Batching interval for on-chain writes. Affects gas and transaction counts. | D | One write per clean turn. |
 | O-5 | Definition and owner of the independent second signal that permits slashing. B marks an invalid turn and refuses forwarding before C evaluates it, so B's INVALID status cannot currently corroborate a C-confirmed injection in this pipeline. | D, C, B | **Unresolved; fail closed.** No slash unless an explicitly supplied independent-signal provider returns `True`. The demo-only synthetic provider is illustrative, not evidence. |
 | O-6 | B stores a straight chain and truncates everything after the rollback turn. C can identify independent branches that could survive. Selective pruning would need re-linking. | Team | v2 semantics: truncate. `affected_turn_ids` is used for audit, not for selective removal. |
@@ -652,3 +655,4 @@ The frontend lives in `frontend/` and supports a recorded session and a JSON fil
 2. Update this document with the change, the date and a new version number.
 3. Only then change the code. The affected owners update their self-tests in the same pull request.
 4. Never change a schema verbally or only in code.
+5. Before applying the v2.4 Supabase migration to an existing hosted project, confirm backups and test the migration in a disposable project. It removes direct browser table reads by design; the application needs a session-authorized backend endpoint before Live browser mode can return.
