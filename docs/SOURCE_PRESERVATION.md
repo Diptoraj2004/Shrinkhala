@@ -1,33 +1,31 @@
-# Source preservation and intentional integration changes
+# Source preservation and integration boundaries
 
-Base checked: `main` at `cab0717f154cc0d471e088d84a8af899c1134d66` (6 Dec 2026). The guarded apply script stops if the base or protected blobs differ.
+The integration-fix branch started from `main` at commit `c0a48f6ef81a205928c612614932539598dc4460`. The Git repository is the source of truth. Earlier ZIP/overlay instructions are historical and are not a required or supported application step.
 
-## Preserved from the current GitHub repository
+## Protected component sources
 
-The older user-created ZIP was reviewed selectively. It contains earlier copies of several components and documents; those copies are not used where the current GitHub implementation or the guarded overlay is newer. The repository remains the source of truth.
+The following existing source areas are treated as protected interfaces during integration fixes:
 
+- Component A: `src/shrinkhala_swarm/` and its existing tests.
+- Component B: `src/shrinkhala_gateway/__init__.py`, `models.py`, and `service.py`.
+- Component C: `src/shrinkhala_detection/component_c.py`; any direct API change requires an interface decision and tests.
+- Component D: the canonical package under `src/shrinkhala_blockchain/`; duplicate nested legacy copies should not be importable.
+- Existing Supabase migration history; add corrective migrations rather than rewriting applied migrations.
 
+## Additive integration surfaces
 
-- All of `src/shrinkhala_swarm/`, including `core.py`, `models.py`, `__init__.py`, provider/registry files.
-- All current A tests in `tests/test_swarm_core.py`.
-- Current B public files: `src/shrinkhala_gateway/__init__.py`, `models.py`, `service.py`.
-- Current C implementation: `src/shrinkhala_detection/component_c.py`.
-- Current `config/agents.json`.
-- Current historical Supabase migrations.
+- B's pipeline adapter lives in `src/shrinkhala_gateway/chain.py` and `integration_models.py`.
+- C's package-level export is in `src/shrinkhala_detection/__init__.py`. It currently adapts the tuple returned by `component_c.decide_healing` to the directive-only package contract.
+- The cross-component recovery loop lives in `src/shrinkhala_pipeline/`.
+- The append-only audit service lives in `src/shrinkhala_audit/`.
+- Frontend and reproducible demo scripts live under `frontend/` and `examples/`.
 
-## Additive integration files
+## Change-control rules
 
-- B adapter: `src/shrinkhala_gateway/chain.py` and `integration_models.py`; no overwrite of B's existing public files.
-- C package exports: `src/shrinkhala_detection/__init__.py`; `component_c.py` remains unchanged.
-- A serialization contract test.
-- Pipeline, frontend, examples, team documentation, result placeholders and new tests.
+- Do not replace A/B/C source files as part of a broad overlay or copy operation.
+- Do not change a public return type without updating its contract, callers, and tests together.
+- Before removing a legacy package path, confirm the canonical package imports and tests, then delete only the duplicate path.
+- Do not silently overwrite Solidity or deployment logic; preserve the related tests and review the source/client contract together.
+- Keep credentials, deployment files, private data, raw benchmark rows, and generated prompt payloads outside Git.
 
-## Intentional replacements / relocations
-
-- `pyproject.toml`, `.gitignore`, README and requirements are root/shared integration files and are replaced only after SHA verification.
-- E audit service/models/tests are updated to arrival-order `seq`, session listing and truncation entries; old versions are backed up.
-- D's mixed legacy tree is intentionally replaced by the flattened epoch-aware integration package after checking its entire Git tree SHA and backing it up outside the repository. Asitava must review this replacement before merge.
-- The existing root `demo_injection.py` is moved byte-for-byte to `examples/demo_injection.py`.
-- A third Supabase migration is added; the existing two migrations remain unchanged.
-
-The integration branch is not the final merge approval. Every changed component folder requires its owner review, and all tests/demo gates must pass.
+The current branch remains a review candidate until the changed-file diff, unit/property tests, integrated pipeline tests, and applicable external-service checks have been examined.
