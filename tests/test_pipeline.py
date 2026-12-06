@@ -218,14 +218,39 @@ def test_a_dict_result_missing_required_halt_field_fails_loudly(store):
         pipeline.run_session(IncompleteDictSwarm(), "task")
 
 
-def test_register_agents_ignores_an_agent_that_is_already_registered(store):
+def test_register_agents_accepts_duplicate_only_when_card_hash_matches(store):
+    registry = make_registry()
+    expected = {
+        entry.agent_address.lower(): attest_agent_card(
+            entry.agent_id, entry.card, entry.agent_address
+        ).agent_card_hash
+        for entry in registry.values()
+    }
+
     class AlreadyRegistered(FakeChain):
         def register_agent(self, card_hash, address):
             raise RuntimeError("execution reverted: already registered")
 
-    _, pipeline = build(AlreadyRegistered())
+        def get_agent_card_hash(self, address):
+            return expected.get(address.lower())
+
+    _, pipeline = build(AlreadyRegistered(), registry=registry)
 
     assert len(pipeline.register_agents()) == 5
+
+
+def test_register_agents_rejects_duplicate_address_with_different_card_hash(store):
+    class ConflictingRegistration(FakeChain):
+        def register_agent(self, card_hash, address):
+            raise RuntimeError("execution reverted: already registered")
+
+        def get_agent_card_hash(self, address):
+            return "0" * 64
+
+    _, pipeline = build(ConflictingRegistration())
+
+    with pytest.raises(RuntimeError, match="different Agent Card hash"):
+        pipeline.register_agents()
 
 
 def test_register_agents_still_raises_other_errors(store):
@@ -278,3 +303,20 @@ def test_first_turn_injection_fails_loudly_without_a_prior_clean_checkpoint(stor
     assert len(records) == 1
     assert records[0].turn_id == 0
     assert records[0].forwarded is True  # B accepted integrity; C independently blocked the pipeline.
+
+
+def test_invalid_second_signal_fails_before_gateway_truncation(store):
+    def invalid_signal(*_args):
+        raise RuntimeError("corroboration source unavailable")
+
+    gateway, pipeline = build(
+        FakeChain(),
+        independent_signal_provider=invalid_signal,
+    )
+    with pytest.raises(RuntimeError, match="corroboration source unavailable"):
+        pipeline.run_session(StubSwarm(pipeline, inject_at=2), "task")
+
+    # The candidate injection and earlier turns remain in B; no truncation or
+    # blockchain compromise write is made before the signal is validated.
+    (session_id,) = {r["session_id"] for r in store.rows if r["session_id"]}
+    assert [r.turn_id for r in gateway.get_chain(session_id)] == [0, 1, 2]
