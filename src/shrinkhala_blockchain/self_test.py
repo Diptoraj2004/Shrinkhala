@@ -94,7 +94,10 @@ def main():
     records.append(chain.register_agent(sha("card 2"), a2))
     st = chain.get_agent_state(a2)
     assert st.authorized is True and st.stake == 1000 and st.last_checkpoint is None
+    expect_revert(lambda: chain.slash(a2, 0, "zero slash must not disable an agent"))
+    assert chain.get_agent_state(a2).authorized is True
     records.append(chain.slash(a2, 100, "state check"))
+    expect_revert(lambda: chain.slash(a2, 1, "already disabled agent cannot be slashed twice"))
     st = chain.get_agent_state(a2)
     assert st.authorized is False and st.stake == 900
     records.append(chain.reauthorize(a2, sha("clean cp")))
