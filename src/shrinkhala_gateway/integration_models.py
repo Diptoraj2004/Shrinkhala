@@ -1,6 +1,6 @@
 from enum import Enum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class VerificationStatus(str, Enum):
@@ -9,11 +9,17 @@ class VerificationStatus(str, Enum):
 
 
 class GatewayChainRecord(BaseModel):
+    """Immutable, provenance-complete record emitted by the canonical gateway."""
+
+    model_config = ConfigDict(frozen=True)
+
     session_id: str
-    turn_id: int
+    turn_id: int = Field(ge=0)
     agent_id: str
-    recipient_agent_id: str | None = None
-    chain_position: int
+    # Required field; None explicitly means this turn has no downstream recipient.
+    recipient_agent_id: str | None
+    chain_position: int = Field(ge=0)
+    hash_version: int = Field(default=2, ge=1)
     computed_hash: str
     previous_hash: str
     verification_status: VerificationStatus
