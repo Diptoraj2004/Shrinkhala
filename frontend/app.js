@@ -257,7 +257,7 @@
     try { localStorage.setItem("shrinkhala-live", JSON.stringify(cfg)); } catch (_) { /* storage can be blocked */ }
     status.textContent = "Connecting…";
     try {
-      const rows = await get(cfg, { select: "session_id,timestamp,entry_type,full_payload", order: "seq.asc" });
+      const rows = await get(cfg, { select: "session_id,timestamp,entry_type,detection_status", order: "seq.asc" });
       const sessions = A.sessionSummaries(rows);
       const select = clear($("session-select"));
       sessions.forEach((s) => select.append(el("option", { value: s.session_id, text: s.session_id.slice(0, 8) + " · " + s.count + " entries" + (s.injection ? " · injection" : "") })));
