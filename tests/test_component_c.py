@@ -7,7 +7,7 @@ from shrinkhala_detection.component_c import (
     SafetyViolation,
     TurnRecord,
     VerificationStatus,
-    decide_healing,
+    decide_healing_with_pruned_chain,
     run_dataset_evaluation,
     verify_safety_invariants,
 )
@@ -42,7 +42,7 @@ def test_randomized_chains_satisfy_i1_to_i5_and_reject_mutated_prunes(links, tri
     ]
     trigger = 1 + ((trigger_seed - 1) % (len(chain) - 1))
 
-    directive, pruned = decide_healing("hypothesis-session", trigger, chain)
+    directive, pruned = decide_healing_with_pruned_chain("hypothesis-session", trigger, chain)
     affected = set(directive.affected_turn_ids)
 
     # I1: rollback is strictly earlier than this non-genesis trigger.
