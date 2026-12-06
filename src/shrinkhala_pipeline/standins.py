@@ -84,6 +84,7 @@ class FakeChain:
 
     def __init__(self) -> None:
         self.calls: list[tuple] = []
+        self.registered_cards: dict[str, str] = {}
 
     def _record(self, event_type, name, args, session_id=None, turn_id=None, address=None, **details):
         self.calls.append((name, *args))
@@ -94,7 +95,11 @@ class FakeChain:
         }
 
     def register_agent(self, card_hash, address):
+        self.registered_cards[address.lower()] = card_hash.lower()
         return self._record("AGENT_REGISTERED", "register", (card_hash, address), address=address)
+
+    def get_agent_card_hash(self, address):
+        return self.registered_cards.get(address.lower())
 
     def commit_checkpoint(self, session_id, turn_id, chain_hash):
         return self._record("CHECKPOINT_COMMITTED", "commit", (turn_id,), session_id, turn_id)
