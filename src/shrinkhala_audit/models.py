@@ -11,6 +11,7 @@ EntryType = Literal[
     "DETECTION",
     "HEALING_DIRECTIVE",
     "CHAIN_EVENT",
+    "CHAIN_TRUNCATION",
 ]
 
 
@@ -22,6 +23,7 @@ def utc_timestamp() -> str:
 
 class AuditTrailEntry(BaseModel):
     entry_id: str = Field(default_factory=lambda: str(uuid4()))
+    seq: int | None = None  # arrival number, assigned by the database
     session_id: str | None = None
     turn_id: int | None = None
     source_component: SourceComponent
@@ -71,3 +73,11 @@ class AgentCardAttestation(BaseModel):
     agent_address: str
     registered_at: str
     card_fields_hashed: list[str]
+
+
+class SessionSummary(BaseModel):
+    session_id: str
+    first_timestamp: str
+    last_timestamp: str
+    entry_count: int
+    has_injection: bool

@@ -3,11 +3,11 @@
 Solidity contract + Web3.py client, tested against a local **Foundry Anvil** node
 (Ganache was sunset in 2023).
 
-## Run (from the folder that contains `shrinkhala_blockchain/`, e.g. `src/`)
+## Run (from the repository root)
 
 One-time setup:
 ```
-pip install -r requirements.txt
+python -m pip install -e ".[test]"
 curl -L https://foundry.paradigm.xyz | bash      # installs foundryup
 foundryup                                         # installs anvil
 ```
@@ -16,11 +16,14 @@ Then, in order:
 ```
 anvil                                             # Terminal 1, leave open
 python -m shrinkhala_blockchain.deploy            # Terminal 2: compile + deploy
-python -m shrinkhala_blockchain.self_test         # tests 1-9
-python -m shrinkhala_blockchain.demo              # the story, step by step
+python -m shrinkhala_blockchain.self_test         # tests 1-10
+python -m shrinkhala_blockchain.demo              # safe default: no slash without corroboration
+python -m shrinkhala_blockchain.demo --demo-second-signal  # optional synthetic teaching signal only
 ```
 `self_test` and `demo` use a fresh wallet and session on every run, so any order and any
-number of repeats works. Restarting Anvil wipes the chain: run `deploy` again.
+number of repeats works. The default demo fails closed and does not slash without an independent
+second signal. The `--demo-second-signal` option is a synthetic teaching flag, not independent
+evidence. Restarting Anvil wipes the chain: run `deploy` again.
 
 ## Settings (environment variables, optional)
 | Variable | Default |

@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from .models import AgentCardAttestation, AuditTrailEntry, utc_timestamp
+from .models import AgentCardAttestation, AuditTrailEntry, SessionSummary, utc_timestamp
 
 
 @lru_cache(maxsize=1)
@@ -47,20 +47,33 @@ def normalize_event(
         entry_type = "HEALING_DIRECTIVE"
         turn_id = payload["triggering_turn_id"]
         summary = (
-            f"Healing directive for turn {turn_id}: rollback to turn "
-            f"{payload['rollback_to_turn_id']}. {payload.get('reason', '')}"
+            f"Healing: injection at turn {turn_id}, rolled back to turn "
+            f"{payload['rollback_to_turn_id']}."
+        )
+        if payload.get("affected_turn_ids"):
+            summary += f" Affected turns: {payload['affected_turn_ids']}."
+        if payload.get("stripped_instruction_summary"):
+            summary += f" Detail: {payload['stripped_instruction_summary']}"
+    elif {"removed_turn_ids", "rollback_to_turn_id", "new_tip_hash"} <= payload.keys():
+        source_component = "B"
+        entry_type = "CHAIN_TRUNCATION"
+        turn_id = payload["rollback_to_turn_id"]
+        summary = (
+            f"Chain truncated to turn {turn_id}: "
+            f"{len(payload['removed_turn_ids'])} turn(s) removed."
         )
     elif {"agent_id", "raw_output", "metadata"} <= payload.keys():
         source_component = "A"
         entry_type = "AGENT_TURN"
         turn_id = payload.get("turn_id")
-        summary = f"Agent {payload['agent_id']} completed turn {turn_id}."
+        recipient = payload.get("recipient_agent_id") or "final output"
+        summary = f"Turn {turn_id}: {payload['agent_id']} to {recipient}."
     elif {"computed_hash", "verification_status"} <= payload.keys():
         source_component = "B"
         entry_type = "HASH_VERIFIED"
         turn_id = payload.get("turn_id")
         summary = (
-            f"Turn {turn_id} hash verification: "
+            f"Turn {turn_id} at chain position {payload.get('chain_position')}: "
             f"{payload['verification_status']}."
         )
     elif {"detection_status", "confidence"} <= payload.keys():
@@ -76,7 +89,13 @@ def normalize_event(
         source_component = "D"
         entry_type = "CHAIN_EVENT"
         turn_id = payload.get("related_turn_id")
-        summary = f"Blockchain event: {payload['event_type']}."
+        details = payload.get("details") or {}
+        summary = f"Blockchain event: {payload['event_type']}"
+        if payload.get("agent_address"):
+            summary += f" for {payload['agent_address'][:10]}"
+        if "amount" in details:
+            summary += f", amount {details['amount']}"
+        summary += "."
     else:
         raise ValueError("event does not match a supported Component A-D schema")
 
@@ -101,23 +120,58 @@ def normalize_event(
 def log(entry: AuditTrailEntry | BaseModel | Mapping[str, Any]) -> None:
     normalized = normalize_event(entry)
     _supabase_client().table("audit_trail").insert(
-        normalized.model_dump(mode="json")
+        normalized.model_dump(mode="json", exclude={"seq"})
     ).execute()
 
 
-def get_timeline(session_id: str) -> list[AuditTrailEntry]:
+def get_timeline(session_id: str, after_seq: int | None = None) -> list[AuditTrailEntry]:
+    """Entries of one session in arrival order. With after_seq, only newer entries."""
+    query = _supabase_client().table("audit_trail").select("*").eq("session_id", session_id)
+    if after_seq is not None:
+        query = query.gt("seq", after_seq)
+    response = query.order("seq").execute()
+    if not isinstance(response.data, list):
+        raise RuntimeError("Supabase returned an invalid audit_trail result")
+    return [AuditTrailEntry.model_validate(row) for row in response.data]
+
+
+def list_sessions() -> list[SessionSummary]:
+    """One summary per session, most recently active first."""
     response = (
         _supabase_client()
         .table("audit_trail")
-        .select("*")
-        .eq("session_id", session_id)
-        .order("timestamp")
-        .order("entry_id")
+        .select("session_id,timestamp,entry_type,full_payload")
+        .order("seq")
         .execute()
     )
     if not isinstance(response.data, list):
         raise RuntimeError("Supabase returned an invalid audit_trail result")
-    return [AuditTrailEntry.model_validate(row) for row in response.data]
+    sessions: dict[str, dict[str, Any]] = {}
+    for row in response.data:
+        if row.get("session_id") is None:
+            continue
+        info = sessions.setdefault(
+            row["session_id"],
+            {"first": row["timestamp"], "last": row["timestamp"], "count": 0, "injection": False},
+        )
+        info["first"] = min(info["first"], row["timestamp"])
+        info["last"] = max(info["last"], row["timestamp"])
+        info["count"] += 1
+        if row["entry_type"] == "DETECTION" and (
+            row["full_payload"].get("detection_status") == "CONFIRMED_INJECTION"
+        ):
+            info["injection"] = True
+    summaries = [
+        SessionSummary(
+            session_id=sid,
+            first_timestamp=info["first"],
+            last_timestamp=info["last"],
+            entry_count=info["count"],
+            has_injection=info["injection"],
+        )
+        for sid, info in sessions.items()
+    ]
+    return sorted(summaries, key=lambda item: item.last_timestamp, reverse=True)
 
 
 def attest_agent_card(

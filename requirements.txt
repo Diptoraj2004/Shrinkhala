@@ -1,0 +1,13 @@
+# Shrinkhala runtime dependencies. Compatible ranges; tested versions are noted.
+# Verified Component A versions reported by its owner: langgraph 1.2.22,
+# ollama 0.6.3, httpx 0.28.1, pydantic 2.14.3.
+# Component D web3 8.0.0 is reported tested; py-solc-x deployment still needs
+# a clean-machine Anvil/online compiler verification.
+
+pydantic>=2.7,<3
+langgraph>=1.2,<2
+ollama>=0.6,<1
+httpx>=0.28,<1
+web3>=8,<9
+py-solc-x>=2.0,<3
+supabase>=2.4,<3

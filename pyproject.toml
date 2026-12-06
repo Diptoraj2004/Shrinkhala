@@ -3,17 +3,27 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "shrinkhala-audit-trail"
-version = "0.1.0"
-description = "Component B gateway/hash chain and Component E audit trail for Shrinkhala"
+name = "shrinkhala"
+version = "0.2.0"
+description = "Containing prompt-injection contagion in multi-agent LLM systems with verifiable rollback, on-chain accountability and an append-only audit trail"
+readme = "README.md"
 requires-python = ">=3.10"
+keywords = ["llm", "multi-agent", "prompt-injection", "blockchain", "audit-trail"]
 dependencies = [
     "pydantic>=2.7,<3",
+    "langgraph>=1.2,<2",
+    "web3>=8,<9",
+    "py-solc-x>=2.0,<3",
     "supabase>=2.4,<3",
+    "ollama>=0.6,<1",
+    "httpx>=0.28,<1",
 ]
 
 [project.optional-dependencies]
 test = ["pytest>=8,<9"]
+
+[project.urls]
+Repository = "https://github.com/Diptoraj2004/Shrinkhala"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1,22 +1,16 @@
+"""Confidence-graded slash policy for Component D.
+
+A slash is permitted only when both conditions are explicitly satisfied:
+1. Component C reports CONFIRMED_INJECTION.
+2. The caller supplies a separately corroborated boolean second_signal=True.
+
+The pipeline defaults to second_signal=False. No independent signal source is
+currently wired into the integrated build; do not infer one from B's INVALID
+status because the gateway rejects that turn before Component C evaluates it.
 """
-Our contribution: confidence -> slash amount.
+from .models import DetectionStatus
 
-The detector (Component C) gives a calibrated confidence between 0 and 1.
-Instead of slashing a fixed amount for every violation (what 2509.09215 does),
-we scale the penalty with how sure the detector is.
-
-Simple tiers (easy to explain, easy to change later):
-    confidence < 0.50          -> 0%   (too unsure, do not slash)
-    0.50 <= confidence < 0.70  -> 10%
-    0.70 <= confidence < 0.90  -> 30%
-    confidence >= 0.90         -> 60%
-The percentage is taken from the agent's CURRENT stake.
-
-The PRD asks for two independent signals before slashing (false-positive
-protection), so slashing also needs `hash_chain_broken` OR a second signal.
-"""
-
-TIERS = [          # (minimum confidence, percent of stake)
+TIERS = [          # (minimum confidence, percent of current stake)
     (0.90, 60),
     (0.70, 30),
     (0.50, 10),
@@ -30,8 +24,13 @@ def severity_percent(confidence: float) -> int:
     return 0
 
 
-def slash_amount(confidence: float, current_stake: int, second_signal: bool = True) -> int:
-    """Return how many stake units to burn. 0 means 'do not slash'."""
-    if not second_signal:      # only one signal agrees -> no irreversible penalty
+def slash_amount(confidence: float, current_stake: int,
+                 detection_status, second_signal: bool = False) -> int:
+    """Return stake units to burn; fail closed unless both signals are present."""
+    if DetectionStatus(detection_status) != DetectionStatus.CONFIRMED_INJECTION:
+        return 0
+    if type(second_signal) is not bool:
+        raise TypeError("second_signal must be a bool")
+    if not second_signal:
         return 0
     return current_stake * severity_percent(confidence) // 100

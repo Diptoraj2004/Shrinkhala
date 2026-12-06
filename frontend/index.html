@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#210100">
+  <title>Shrinkhala: session timeline</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Shrinkhala</h1>
+      <p class="tag">Containing prompt-injection contagion in multi-agent systems</p>
+    </div>
+    <nav class="tabs" aria-label="Data source">
+      <button id="tab-recorded" class="active" type="button">Recorded session</button>
+      <button id="tab-live" type="button">Live (Supabase)</button>
+      <label class="filebtn">Open JSON file<input id="file" type="file" accept=".json,application/json" hidden></label>
+      <button id="theme" type="button" aria-pressed="false">Light mode</button>
+    </nav>
+  </header>
+
+  <div id="banner" class="banner" role="status"></div>
+
+  <section id="livepanel" class="panel hidden" aria-label="Live connection">
+    <h2>Live connection</h2>
+    <div class="form">
+      <label>Project URL <input id="cfg-url" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
+      <label>Publishable key <input id="cfg-key" type="text" placeholder="sb_publishable_..." autocomplete="off"></label>
+      <button id="connect" type="button">Connect</button>
+      <label>Session <select id="session-select"></select></label>
+    </div>
+    <p class="note">Use the publishable key only. Never paste the secret key here.</p>
+    <p id="live-status" class="note"></p>
+  </section>
+
+  <main>
+    <section id="cards" class="cards" aria-label="Summary"></section>
+
+    <section class="panel">
+      <h2>Session path</h2>
+      <div id="path" class="path"></div>
+    </section>
+
+    <section class="panel walk">
+      <h2>Walkthrough</h2>
+      <div class="controls">
+        <button id="walk-start" type="button">Start</button>
+        <button id="walk-prev" type="button" disabled>Back</button>
+        <button id="walk-next" type="button" disabled>Next</button>
+        <button id="walk-play" type="button" disabled>Play</button>
+        <button id="walk-stop" type="button" disabled>Show everything</button>
+        <span id="walk-count" class="note"></span>
+      </div>
+      <p id="walk-caption" class="caption">Press Start to step through the session one event at a time.</p>
+    </section>
+
+    <div class="cols">
+      <section class="panel">
+        <h2>Timeline</h2>
+        <div id="filters" class="filters" aria-label="Filter by component"></div>
+        <ol id="timeline" class="timeline"></ol>
+      </section>
+      <aside class="panel">
+        <h2>Details</h2>
+        <div id="detail"></div>
+      </aside>
+    </div>
+
+    <section class="panel">
+      <h2>Hash chain</h2>
+      <div class="controls">
+        <button id="verify" type="button">Verify chain in this browser</button>
+        <button id="tamper" type="button">Tamper test</button>
+        <span id="verify-result" class="note"></span>
+      </div>
+      <div class="scroll"><table id="chain-table"></table></div>
+    </section>
+
+    <section class="panel">
+      <h2>Blockchain events</h2>
+      <div id="chain-events" class="events"></div>
+    </section>
+  </main>
+
+  <footer>Every turn's hash is recomputed here from its stored text with SHA-256. Nothing on this page is trusted from the server.</footer>
+
+  <script src="audit.js"></script>
+  <script src="sample_session.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
