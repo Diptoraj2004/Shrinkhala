@@ -2,7 +2,7 @@
 
 A claim goes into the README, slides or paper only when its row is marked supported by reproducible evidence. Do not claim "first", "novel" or "state of the art". Scope every statement to the searches and experiments actually completed.
 
-Last updated 2026-12-06. This is a targeted prior-art reassessment, not a systematic review. The new A+B+C+E integration regression test is committed, but no automated test run has yet been observed. No contribution below is currently supported as novel.
+Last updated 2026-12-06. This is a targeted prior-art reassessment, not a systematic review. CI run 47677807928 passed on main: 106 Python tests passed, one Anvil-dependent test was skipped because no configured EVM node/deployment file was present, and the frontend logic tests passed. The new A+B+C+E integration regression test and the 250-example Hypothesis test ran in that suite. No contribution below is currently supported as novel.
 
 | ID | Claim, as narrow as possible | Closest prior work / overlap | Evidence still required | Current status |
 |---|---|---|---|---|
