@@ -18,3 +18,15 @@ def test_second_signal_must_be_a_boolean():
 
     with pytest.raises(TypeError, match="second_signal must be a bool"):
         slash_amount(0.95, 1000, DetectionStatus.CONFIRMED_INJECTION, second_signal="yes")
+
+
+def test_slash_policy_rejects_invalid_confidence_and_stake():
+    import pytest
+
+    for confidence in (-0.01, 1.01, float("nan"), float("inf"), True):
+        with pytest.raises(ValueError, match="confidence"):
+            slash_amount(confidence, 1000, DetectionStatus.CONFIRMED_INJECTION, second_signal=True)
+
+    for stake in (-1, 1.5, True):
+        with pytest.raises(ValueError, match="current_stake"):
+            slash_amount(0.95, stake, DetectionStatus.CONFIRMED_INJECTION, second_signal=True)
