@@ -1,6 +1,6 @@
 # Component C real-dataset evaluation
 
-**Status: pending Lisa's dataset choice and verified test split.** No real-dataset detection metrics are claimed in this file yet.
+**Status: pending a verified dataset source, applicable data terms, and an exact held-out test split.** No real-dataset detection metrics are claimed in this file yet.
 
 Before filling this report, record the dataset name, repository/URL, version or commit, licence, exact split filename, row count, label mapping and the seed used for any sampling. Use the test split only for the final report; do not tune detector rules or thresholds on it.
 

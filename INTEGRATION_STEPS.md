@@ -1,81 +1,19 @@
-# Integration steps — safe overlay for the current `main`
+# Integration and verification guide
 
-This procedure is written for the GitHub state checked on 5 December 2026. The script refuses a different base commit or modified protected files. If `main` advances before you apply the bundle, stop and reconcile the new changes instead of forcing the copy.
+This guide describes the repository as it exists on the integration-fix branch. The branch began at `main` commit `c0a48f6ef81a205928c612614932539598dc4460`. The older guarded ZIP overlay, its base-commit check, and `apply_integration.py` are not part of this workflow.
 
-## 1. Start from a fresh current `main`
+## 1. Work in an isolated branch
 
 ```bash
-git clone https://github.com/Diptoraj2004/Shrinkhala.git
-cd Shrinkhala
 git fetch origin --prune
-git switch main
-git pull --ff-only origin main
+git switch dip/integration-audit-fixes
 git status --short
+git log -1 --oneline
 ```
 
-The working tree must be clean. Create the integration branch:
+Do not make integration fixes directly on `main`. Before each change, inspect the current file and its callers. Avoid replacing a component's public files or changing a public return type without agreement from the relevant maintainer.
 
-```bash
-git switch -c integration/demo-ready
-```
-
-Do **not** merge `debatreya/swarm`, `component-c` or `asitava-blockchain` again: A/C/D and B are already merged by PRs #3–#6. PR #2 is still an old open A pull request; do not merge it again.
-
-## 2. Upload and extract the bundle
-
-### Google Colab
-
-```python
-from google.colab import files
-uploaded = files.upload()  # choose Shrinkhala-integration-ready.zip
-```
-
-Then:
-
-```bash
-unzip -q Shrinkhala-integration-ready.zip -d /content/shrinkhala-bundle
-python /content/shrinkhala-bundle/shrinkhala-integration-ready/apply_integration.py --repo /content/Shrinkhala --dry-run
-# Only if the dry run passes:
-python /content/shrinkhala-bundle/shrinkhala-integration-ready/apply_integration.py --repo /content/Shrinkhala
-```
-
-### Local terminal
-
-Extract `Shrinkhala-integration-ready.zip` beside (not inside) the repository, then run:
-
-```bash
-python ../shrinkhala-integration-ready/apply_integration.py --repo . --dry-run
-# Only if the dry run passes:
-python ../shrinkhala-integration-ready/apply_integration.py --repo .
-```
-
-The script makes an external backup of replaced files and the old D folder. It preserves Component A's `src/shrinkhala_swarm/` and its tests; preserves B's existing `models.py`, `service.py` and `__init__.py`; preserves C's `component_c.py`; and adds only the C wrapper plus the class-based B integration adapter. It intentionally replaces the mixed legacy D package with the flattened D package from the bundle.
-
-## 3. Inspect the result before committing
-
-```bash
-git status --short
-git diff --check
-git diff --stat
-git diff -- .gitignore pyproject.toml README.md docs/INTERFACE_CONTRACT.md
-```
-
-Review the D folder replacement and audit updates. Confirm the following protected paths were not modified by the overlay:
-
-```bash
-git diff -- src/shrinkhala_swarm
-# Expected: no diff
-
-git diff -- src/shrinkhala_gateway/models.py src/shrinkhala_gateway/service.py src/shrinkhala_gateway/__init__.py
-# Expected: no diff
-
-git diff -- src/shrinkhala_detection/component_c.py
-# Expected: no diff
-```
-
-The existing root `demo_injection.py` is moved to `examples/demo_injection.py`; Git should detect this as a rename when content is unchanged.
-
-## 4. Install and test
+## 2. Install and run the local checks
 
 ```bash
 python -m venv .venv
@@ -85,58 +23,75 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[test]"
 python -m pytest -q
 node frontend/test_audit.js
-python examples/pipeline_experiment.py
 python examples/demo_pipeline.py
-# Optional: show a clearly labelled synthetic second-signal branch
-python examples/demo_pipeline.py --demo-second-signal
-# Optional only: update the tracked frontend walkthrough fixture after reviewing the output
-python examples/demo_pipeline.py --update-frontend-fixture
+python examples/pipeline_experiment.py
 ```
 
-The D Anvil test is skipped unless the configured `SHRINKHALA_RPC_URL` is reachable and the configured `SHRINKHALA_DEPLOYMENT_FILE` (default `deployment.json`) exists. To exercise D, in a separate terminal start `anvil`, then run `python -m shrinkhala_blockchain.deploy`, and rerun pytest.
+Record actual pass, fail, and skip counts. A skipped Anvil test is not evidence that the contract was deployed or tested.
 
-Safe default: slashing does not occur without an independent second signal. To demonstrate the slash/re-authorize branch only, use `python examples/demo_pipeline.py --demo-second-signal`; the output labels it simulated. Do not present the synthetic signal as independent evidence.
+## 3. Review source boundaries
 
-## 5. Configure Supabase only after checking the migration policy
+- Preserve the existing Component A swarm implementation and its tests unless an A-specific defect is isolated and reviewed.
+- Preserve Component B's existing public models, service, and package exports. Add integration adapters rather than silently replacing those files.
+- Preserve Component C's core implementation unless the change is directly scoped to C and its tests. The package wrapper currently normalizes the package-level `decide_healing` return value; do not change the direct component API without an explicit interface decision.
+- Review Component D changes against both its Python client and Solidity contract. Do not keep duplicate legacy package trees that can be imported accidentally.
+- Keep audit records free of raw untrusted text where possible; never add a public read path for private payloads.
 
-Apply the three SQL migrations in filename order to a test project. The third migration allows the `anon` role to read the audit table for the frontend. Since `full_payload` stores raw event data, use synthetic demo sessions only until session-level access control is implemented. Backend writes use `SUPABASE_SERVICE_ROLE_KEY` kept in Colab Secrets or environment variables; never put this key in frontend code or Git.
+## 4. Component C evaluation
 
-Verify that rows appear in `seq` order and that frontend Live mode can read the synthetic session using the publishable/anon key. Verify that writes from that key are denied.
-
-## 6. Commit in logical groups
-
-Do not stage the entire repository blindly. Review and commit one logical group at a time:
+Use a dataset only after its source, exact revision, licence/terms, row schema, label mapping, provenance, and held-out split have been checked. Run the labelled test split once; do not tune against it.
 
 ```bash
-git add src/shrinkhala_blockchain
-git add tests/test_blockchain_anvil.py tests/test_slashing_policy.py
-git commit -m "Integrate flattened epoch-aware blockchain package"
-
-git add src/shrinkhala_gateway/chain.py src/shrinkhala_gateway/integration_models.py
-git add src/shrinkhala_pipeline tests/test_pipeline.py tests/test_integrated_gateway.py
- git commit -m "Add the A-to-E integration pipeline and gateway adapter"
-
-git add src/shrinkhala_audit tests/test_audit_trail.py supabase/migrations
- git commit -m "Upgrade the audit trail to arrival-order session timelines"
-
-git add src/shrinkhala_detection/__init__.py tests/test_swarm_result_contract.py
- git commit -m "Add component exports and verify the A result contract"
-
-git add frontend examples results docs README.md INTEGRATION_STEPS.md pyproject.toml requirements.txt requirements-dev.txt .gitignore
- git commit -m "Add integration demo, frontend, contract and project documentation"
+python eval/run_detection_eval.py \
+  --input /path/to/heldout-test.jsonl \
+  --dataset-name "DATASET_NAME" \
+  --dataset-version "VERSION_OR_COMMIT" \
+  --split "test" \
+  --license "LICENSE" \
+  --text-field "text" \
+  --label-field "label" \
+  --positive-label "1" \
+  --id-field "id"
 ```
 
-If a command reports a path was already committed in an earlier group, use `git status` and stage only the unstaged remainder. Do not create empty commits.
+The primary operational metric counts only `CONFIRMED_INJECTION`, because that status triggers healing. Report `FLAGGED`-inclusive sensitivity separately. Keep synthetic, human-generated, curated, and repository-content datasets in separate result groups. Do not commit raw data or exported payload lists.
 
-## 7. Push and open a draft pull request
+## 5. Pipeline and rollback gates
+
+- Verify the real Component C late-detection scenario through the integrated pipeline, not only through a helper function.
+- Confirm rollback is to the last supported clean checkpoint and that the affected-turn set matches the trace.
+- Confirm unaffected branches survive, invalid records do not survive pruning, and a mutation that reintroduces a tainted record is rejected.
+- Verify the audit trail contains ordered events but does not echo the untrusted payload.
+- Keep the second-signal provider absent/fail-closed until an independent source is implemented and reviewed. A simulated demo flag is never independent corroboration.
+
+## 6. External integration gates
+
+### Anvil
+
+Start Anvil locally, deploy from the repository root, and run the Component D self-test and pytest integration test. Capture transaction counts and gas per event type over a repeatable workload. Do not commit deployment artifacts or private keys.
+
+### Supabase
+
+Apply migrations to a disposable test project. The current anon read policy exposes audit rows broadly, including the payload field. Use synthetic records only until session-level access control is implemented and tested. Keep the service-role key server-side.
+
+### Frontend
+
+Run the offline logic test and inspect the timeline in a browser. For Live mode, use a test project and synthetic session data; verify unauthorized reads/writes are denied.
+
+## 7. Pull-request acceptance
+
+Before requesting merge:
 
 ```bash
+git diff --check
 git status --short
-git push -u origin integration/demo-ready
+git diff --stat
+python -m pytest -q
+node frontend/test_audit.js
 ```
 
-Open a **draft** pull request from `integration/demo-ready` into `main`. Ask Debatreya to review A-related compatibility/tests, Bhumika to review the additive gateway adapter, Lisa to review the C wrapper/pipeline and provide dataset evidence, and Asitava to review the flattened D package/Solidity changes. Dip reviews shared files and the overall pipeline. Convert from draft only after acceptance checks pass.
+Review every changed file, check for secrets and raw datasets, and obtain review from the maintainers of the affected components. A pull request is not release-ready until the relevant automated checks and external-service gates have passed.
 
-## 8. Final demo-machine verification
+## 8. Reproducibility and privacy
 
-On 9 Dec, clone the PR branch onto the actual demo laptop in a fresh folder, create a new venv, install, run tests, start Anvil, deploy, run the demo, open the frontend, and perform two timed rehearsals. Record a video and keep a USB backup. A stand-in must be labelled as a stand-in on screen and in speech.
+Commit technical metadata only: source identifier, pinned version/commit, licence or terms status, checksum, schema, split, label mapping, provenance, evaluation configuration, and aggregate results. Keep source payloads, exported test strings, credentials, personal coordination details, schedules, and venue information outside the repository.

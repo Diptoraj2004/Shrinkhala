@@ -1,25 +1,31 @@
 # Novelty ledger
 
-A claim goes into the README, the slides or the paper only when its row says "supported". Never write "first", "novel" or "state of the art". Write "to our knowledge, in the searches listed here".
+A claim goes into the README, slides or paper only when its row is marked supported by reproducible evidence. Do not claim "first", "novel" or "state of the art". Scope every statement to the searches and experiments actually completed.
 
-Last updated 2026-12-04. Nothing below is "supported" yet, because the measurements are not done.
+Last updated 2026-12-06. No contribution below is currently marked supported. The implementation now has additional property-based test code, but those tests have not yet been executed in this environment and do not establish a novelty claim by themselves.
 
-| ID | Claim, as narrow as possible | Closest prior work | Difference | Experiment that shows it | Status |
-|---|---|---|---|---|---|
-| N1 | Injection-triggered rollback whose safety invariants (I1 to I5) are checked in code, so an unsafe prune raises an error instead of being applied. | PropGuard https://arxiv.org/pdf/2605.16346 (learned repair and replay), REVISE 2609.00643, DART 2605.23311 (rollback certificates), Replicating Belief 2607.09748 (proofs, not injection-specific) | The trigger is a detected injection, the checks run on every heal, and the healed state is anchored on a chain. | Property tests on random chains and random triggers, and mutation tests with a tampered prune. | not yet run |
-| N2 | Epoch-versioned write-once checkpoints on chain, so a session can be re-run after a rollback without rewriting committed history. | Agent Flight Recorder https://arxiv.org/pdf/2609.01931 (anchoring), CONTINUUM https://github.com/Under-Research-Labs/CONTINUUM (hash-chained log) | Checkpoints are keyed by epoch and each compromise report starts a new epoch. | D's self-tests 6 and 10 (double rollback, kept checkpoints cannot change), gas per event type. | tests exist. Prior work not searched for this specifically. |
-| N3 | The penalty for a compromised agent is graded by the detector's confidence, and only a confirmed injection can trigger it. | BLOCKS https://arxiv.org/pdf/2506.21033, ERC-8004 ecosystem, AgentCity 2604.07007 | The tiers come from C's score. | Calibration curve on a real dataset and a tier sensitivity table. | weak until the score is calibrated |
-| N4 | After a heal, the session is rebuilt from committed state, so the rejected branch cannot survive in a model cache. | Aborted but Not Forgotten 2608.15939 | Applied inside a security pipeline. A's resume rebuilds each prompt from the kept events only, and a test shows the removed turn is absent. | Needs a real local model and a measurement with and without reuse. | likely future work |
-| N5 | Agent Card hash registered on chain. | ERC-8004 https://ethereum-magicians.org/t/erc-8004-trustless-agents/25098, Concordium agent cards, A2A signed cards, BlockA2A https://arxiv.org/pdf/2508.01332 | none worth claiming | none | do not claim as novel. Say "we integrate" and cite. |
-| N6 | The loop runs live, in the conversation, not after an incident. | HANSARD 2608.22512 (post-incident forensic replay) | Live detect, roll back, resume. | The demo and the per-turn latency in `results/pipeline_experiment.md`. | demonstrated on mock agents only |
+| ID | Claim, as narrow as possible | Closest prior work | Evidence still required | Current status |
+|---|---|---|---|---|
+| N1 | Injection-triggered rollback with executable safety invariants I1–I5 that reject unsafe pruning. | PropGuard (learned repair/replay), REVISE, DART (rollback certificates), Replicating Belief (proofs, not injection-specific). | Run the 250-example Hypothesis property test and targeted I1–I5 mutation tests; compare false-prune/leak outcomes against the closest relevant rollback/repair baselines on the same scenarios. | Test code added; execution and baseline comparison pending. Unsupported. |
+| N2 | Epoch-versioned write-once on-chain checkpoints that allow a session to continue after rollback without rewriting committed history. | Agent Flight Recorder (anchoring), CONTINUUM (hash-chained log). | Run the relevant Component D self-tests on Anvil; test repeated/double rollback; measure gas and transaction counts by event type; search prior work specifically for epoch-versioned rollback checkpoints. | Implementation and self-test code exist; independent run, measurements and focused prior-work search pending. Unsupported. |
+| N3 | Confidence-graded penalties, with a confirmed detector result required before any penalty can be applied. | BLOCKS, ERC-8004 ecosystem, AgentCity. | Calibrate detector confidence on a verified held-out dataset; report reliability/Brier or ECE where justified; perform tier sensitivity analysis; implement and independently review a real second-signal provider before claiming two-signal operation. | Detector confidence is not calibrated; no independent second-signal provider is wired. Unsupported. |
+| N4 | Rebuild the agent session from committed clean state so a rejected branch cannot survive in the resumed context. | Aborted but Not Forgotten. | Verify the resume context with an isolated, reproducible agent test; separately measure model/cache behaviour if claiming protection against cache reuse. | Existing tests cover retained events/context; cache-level evidence is not available. Future work. |
+| N5 | Agent Card hash registration on chain. | ERC-8004, Concordium agent cards, A2A signed cards, BlockA2A. | No novelty experiment is planned; cite prior work and describe this as an integration feature only. | Do not claim as novel. |
+| N6 | The recovery loop operates during a live multi-agent run rather than only after an incident. | HANSARD (post-incident forensic replay). | Preserve a reproducible end-to-end run record with component labels, tool/model settings, and per-turn latency; distinguish mock agents from model-backed agents. | Demonstrated only with mock agents in the existing smoke experiment. Do not generalize to real-model behaviour. |
 
 ## Do not claim
 
-- That the hash chain plus on-chain anchoring is new.
-- That the Agent Card hash is new.
-- That detect, trace, repair and replay is new.
-- Any detection accuracy until `results/detection.md` exists, measured on a held-out split of a real dataset.
+- That a hash chain plus on-chain anchoring is new.
+- That Agent Card hashing is new.
+- That detect, trace, repair and replay is new without a specific measured distinction.
+- Detection accuracy or calibration until a licensed, version-pinned held-out evaluation has actually run.
+- Independent corroboration from the demo-only simulated second-signal flag.
+- End-to-end real-agent behaviour from a mock-agent smoke experiment.
 
-## What the numbers so far say
+## Existing smoke experiment
 
-`results/pipeline_experiment.md` runs 33 handwritten attack sessions and 3 harmless controls through the real A, B, C and E, with mock agents. It shows the pipeline heals what C catches and the rollback is correct every time it fires. C misses paraphrased and translated payloads. This is evidence about the pipeline, not about detection on real attacks.
+The tracked pipeline experiment is a handwritten-payload smoke test using mock agents and a stand-in blockchain. It can demonstrate pipeline control flow and rollback mechanics for the cases it catches. It is not a held-out detector benchmark, a real-model agent evaluation, or a blockchain gas measurement. The external-payload mode now requires a source description so generated reports can identify provenance.
+
+## Dataset and evaluation reference
+
+Use `eval/DATASET_PLAN.md` for candidate sources, provenance categories, licensing/split caveats and separate evaluation tracks. Do not pool synthetic, human-generated, curated, simulated, or repository-content results into one headline metric. Raw rows and exported payloads remain outside Git.

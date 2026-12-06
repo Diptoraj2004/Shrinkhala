@@ -1,45 +1,40 @@
 # Shrinkhala project state
 
-Last checked: 5 December 2026. Repository evidence was read from GitHub during preparation of this integration bundle. If the repository changes before applying the bundle, the apply script refuses a mismatched base rather than overwriting newer code.
+## Repository baseline
 
-## Evaluation
-
-Thursday 10 December 2026, Lab-13, 10:40–10:50 AM. The team target milestones remain: integration and real-data evaluation by 6 Dec; frontend/live data and results by 7 Dec; freeze/tag v0.9-demo by 8 Dec evening; clean-machine test and two timed runs on 9 Dec; evaluation on 10 Dec. Finish earlier where possible without bypassing tests/reviews.
-
-## GitHub state observed
+The integration-fix branch was created from `main` at commit `c0a48f6ef81a205928c612614932539598dc4460` (6 December 2026). The branch is intended for reviewed technical corrections; `main` remains unchanged until a pull request is reviewed and merged.
 
 Repository: https://github.com/Diptoraj2004/Shrinkhala
 
-- Default branch: `main`
-- `main` head at last check: `cab0717f154cc0d471e088d84a8af899c1134d66`
-- Branches visible: `main`, `component-c`, `debatreya/swarm`, `feature/agent-swarm-core`.
-- PR #3 (A), #4 (C), #5 (D), and #6 (B) are merged into `main`.
-- PR #2 from `feature/agent-swarm-core` remains open and unmerged; do not merge it again or close it until its relationship to PR #3 is reviewed.
-- `integration/demo-ready` did not exist at the time of this check.
+## Architecture and current boundaries
 
-## Components
-
-| Area | Repository state / integration notes | Still to verify |
+| Area | Current implementation | Remaining verification |
 |---|---|---|
-| A | Current GitHub `main` contains Pydantic `SwarmRunResult`, task/context preservation, unknown-session rejection, recipient validation and per-session injection tracking. Component A owner reported 36/36 tests, including pytest 8.4.2. | Run full integrated suite; move root `demo_injection.py` to `examples/`; agree benchmark payloads with Lisa. |
-| B | Current `main` contains the original gateway service/models. The integration bundle adds an isolated class-based `chain.py` adapter without replacing B's existing `models.py`, `service.py` or package exports. | Bhumika review; verify contract behavior and adapter tests. |
-| C | Current `main` contains `component_c.py`; its `decide_healing` currently returns a tuple. The integration bundle adds a package wrapper returning only the directive. | Lisa to align the owned public function or approve the wrapper; pytest tests; real dataset evaluation; scenario 2. |
-| D | `main` contains the older mixed flat/nested blockchain layout. The bundle deliberately replaces the D package with the flattened, epoch-aware files from the integration package and removes nested/numbered legacy copies on the integration branch only. | Asitava review; run deploy.py on Anvil; test 10; gas table; Windows startup. |
-| E | `main` contains the initial audit service. The bundle upgrades E for arrival-order `seq`, `after_seq`, session list and chain truncation events. | Run unit tests and real Supabase migrations/insert/read path. |
-| Pipeline | Not in the observed `main` tree. | Run full integration scenarios, correct rollback and no payload leakage. |
-| Frontend | Not in the observed `main` tree. | Offline logic test and live Supabase demo. |
+| A — Agent swarm | `src/shrinkhala_swarm/`; run/session events, halt and resume, mock and optional model-backed agents | Integrated tests for context preservation, recipient validation, and clean resume |
+| B — Gateway | `src/shrinkhala_gateway/`; existing public models/service plus the integration chain adapter | Hash coverage, invalid-turn handling, snapshot immutability, truncation and resumed chaining |
+| C — Detection/healing | `src/shrinkhala_detection/`; normalized weighted detector, forward taint tracing, pruning, invariants I1–I5, and a tamper-evident local ledger | Hypothesis property/mutation tests, real labelled held-out evaluation, calibration and late-detection pipeline test |
+| D — Blockchain | `src/shrinkhala_blockchain/`; epoch checkpoints, compromise reports, re-authorization and confidence-tier policy | Python/Solidity parity, Anvil deployment, rollback edge cases, transaction/gas measurements |
+| E — Audit | `src/shrinkhala_audit/`; append-only session timeline and storage adapters | Live Supabase migration/read/write verification and row-level access policy |
+| Pipeline | `src/shrinkhala_pipeline/`; connects the components and runs the recovery loop | End-to-end late-detection, rollback, branch-preservation and no-payload-leakage checks |
+| Frontend | `frontend/`; offline walkthrough, timeline and optional Supabase Live mode | Browser regression and test-project Live-mode verification |
 
-## Known open issues / limitations
+## Known limitations
 
-- The current integration package's real-dataset evaluation is not complete. Handwritten payload experiment results are pipeline smoke-test results, not detector metrics.
-- C's regex detector is known to miss paraphrased and translated payloads; report this.
-- Slashing previously used a hard-coded `second_signal=True`. The integration bundle changes this to fail-closed behavior: no slash without an explicitly supplied independent-signal provider. A synthetic demo flag is labelled as simulated only.
-- The frontend read policy allows the anon role to select all audit rows. Use synthetic data only until session-level access control is implemented.
-- SQL migrations have not yet been confirmed against a real Supabase project.
-- `py-solc-x` deployment has not been independently run from the repository root after flattening.
-- The complete integration test suite and clean-machine demo have not yet been independently verified.
-- A confirmed injection at turn 0 has no earlier clean checkpoint. The pipeline fails loudly rather than treating turn 0 as safe; automatic genesis rollback needs a jointly reviewed B/C/D contract change (O-10).
+- The current detector is a pattern/normalization system. Its performance on unseen, paraphrased, translated, and domain-shifted inputs has not been established by a verified held-out evaluation.
+- The handwritten payload experiment is a pipeline smoke test using mock agents and a stand-in chain. It is not a detector benchmark or a measure of real-model agent behaviour.
+- No independent second-signal provider is wired into the integrated pipeline. The safe default is no slashing. The demo-only second signal is simulated and must not be described as independent evidence.
+- The current Supabase browser-read policy grants broad anon access to audit rows, including the payload field. Use synthetic data only until access is restricted to the intended session/viewer.
+- Anvil deployment and live Supabase execution require external services and have not been marked complete merely because their code or migrations exist.
+- A confirmed injection at turn 0 has no earlier clean checkpoint. The pipeline currently fails loudly rather than silently treating genesis as a verified prior state; any genesis-recovery change requires a reviewed cross-component contract and tests.
 
-## EGM workflow
+## Evidence rules
 
-Use a work card for integration/schema changes. For the contract change, prepare a Goldfish review packet and ask a fresh chat with no project history to review it. This current chat is not an independent Goldfish review. Merge only after resolving review findings and confirming acceptance tests.
+- Separate unit tests, mocked pipeline tests, real-chain tests, live-service tests, and clean-environment tests in all reports.
+- A test that is skipped is not a pass. An owner-reported local test result is not a substitute for a reproducible run from this checkout.
+- Do not report detector precision, recall, F1, false-positive rate, calibration, or worst misses until a licensed/version-pinned held-out dataset has been evaluated.
+- Keep synthetic, human-generated, curated, simulated, and repository-content sources clearly distinguished.
+- Commit only dataset metadata, configuration, checksums, and aggregate metrics. Keep raw rows and exported prompt payloads outside Git.
+
+## Review process
+
+Use a work card for changes that affect cross-component contracts. Request review from the maintainers of the affected components, inspect the complete diff, and merge only after the relevant acceptance checks pass. A fresh-context review is useful for novelty and security claims but must not be represented as an independent test execution.

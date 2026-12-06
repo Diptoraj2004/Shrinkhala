@@ -1,14 +1,60 @@
-# Shrinkhala integration-ready bundle
+# Shrinkhala quick start
 
-This is a guarded overlay, not a full replacement repository. It is built for the observed `main` commit `cab0717f154cc0d471e088d84a8af899c1134d66` (5 Dec 2026).
+This repository is the source of truth. The old ZIP-overlay workflow and its `apply_integration.py` script are not part of the current checkout; do not follow instructions that require them.
 
-1. Create a clean `integration/demo-ready` branch from the latest `origin/main`.
-2. Extract this ZIP outside the repository.
-3. Run `python apply_integration.py --repo /path/to/Shrinkhala --dry-run`. Continue only if every safety check passes.
-4. Run the same command again without `--dry-run` to apply the overlay.
-5. Inspect `git status` and `git diff` before committing.
-5. Follow `overlay/INTEGRATION_STEPS.md` and `overlay/docs/TEAM_CHECKLIST.md`.
+The integration-fix branch was created from `main` at commit `c0a48f6ef81a205928c612614932539598dc4460`. Review all branch changes before opening or merging a pull request.
 
-The script refuses a mismatched base or changed protected files. It creates an external backup first. It does not copy the old ZIP's Component A files over GitHub's current A implementation. It preserves B's current public files and adds an isolated integration adapter. It preserves C's `component_c.py` and adds only its package wrapper. It intentionally replaces the legacy D package with the updated flattened D package on the integration branch, after a tree-hash check and backup.
+## Set up
 
-Important: this bundle does not claim that the full suite, live Supabase, `py-solc-x` deployment, real-dataset evaluation or clean-machine demo has passed. Those remain checklist gates. See `overlay/docs/SOURCE_PRESERVATION.md` for every preserved versus intentionally replaced area, and use the fresh-context Goldfish packets before merging schema/integration changes.
+Python 3.10 or newer is required.
+
+```bash
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e ".[test]"
+```
+
+## Verify the local checkout
+
+```bash
+python -m pytest -q
+node frontend/test_audit.js
+python examples/demo_pipeline.py
+python examples/pipeline_experiment.py
+```
+
+The pipeline experiment uses mock agents, a stand-in blockchain and handwritten default inputs. It is a smoke experiment, not a real-dataset detector benchmark.
+
+## Run a labelled detector evaluation
+
+Use only a confirmed, licensed, version-pinned dataset file and its exact held-out split. Never tune against that split. Keep the raw file and generated payload exports outside Git.
+
+```bash
+python eval/run_detection_eval.py \
+  --input /path/to/heldout-test.jsonl \
+  --dataset-name "DATASET_NAME" \
+  --dataset-version "VERSION_OR_COMMIT" \
+  --split "test" \
+  --license "LICENSE" \
+  --text-field "text" \
+  --label-field "label" \
+  --positive-label "1" \
+  --id-field "id" \
+  --report results/detection.md
+```
+
+The current evaluator accepts CSV, JSON and JSONL. For a pipeline smoke run, export a small deterministic sample of positives to a local JSON file and pass both `--payloads` and a source description to `examples/pipeline_experiment.py`.
+
+See [the dataset plan](eval/DATASET_PLAN.md), [the evaluation guide](eval/README.md), and [the technical acceptance checklist](docs/TEAM_CHECKLIST.md).
+
+## External services and safety
+
+- The default demo uses in-memory audit storage and a stand-in blockchain when external services are not configured.
+- Anvil deployment requires a running local node and a deployment file. Do not commit `deployment.json`.
+- The current Supabase browser-read migration exposes audit rows to the anon role. Use synthetic sessions only until access is scoped to the intended session/viewer.
+- Never commit API keys, service-role keys, `.env` files, raw benchmark rows, or exported prompt payloads.
+- Slashing must remain fail-closed unless a real independent second-signal provider is implemented and reviewed. The demo-only signal is simulated evidence, not independent corroboration.
+
+No full-suite, live-Supabase, deployed-chain, or real-dataset result should be described as passed until it has actually been run and its output reviewed.

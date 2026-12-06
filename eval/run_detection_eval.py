@@ -57,11 +57,7 @@ def metrics(labels: list[bool], predictions: list[bool]) -> dict[str, Any]:
     fn = sum(y and (not p) for y, p in zip(labels, predictions))
     precision = _ratio(tp, tp + fp)
     recall = _ratio(tp, tp + fn)
-    f1 = (
-        round(2 * precision * recall / (precision + recall), 4)
-        if precision is not None and recall is not None and precision + recall > 0
-        else None
-    )
+    f1 = _ratio(2 * tp, 2 * tp + fp + fn)
     return {
         "tp": tp,
         "tn": tn,
