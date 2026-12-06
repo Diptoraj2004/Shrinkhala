@@ -1,42 +1,53 @@
-# Demo script (10 minutes)
+# Technical demo runbook (10-minute sequence)
 
-Evaluation: Thursday 10 Dec 2026, Lab-13, group 3, 10:40 to 10:50 AM. Software must run on our own laptop.
+This file documents the reproducible software walkthrough only. It excludes evaluation dates, times, venues, travel arrangements and personal presentation assignments.
 
-## Before the day (once, with internet)
+## Prerequisites
 
-1. Fresh clone, new virtual environment, `python -m pip install -e ".[test]"`, `python -m pytest -q`.
-2. Install Foundry's `anvil`. Run `python -m shrinkhala_blockchain.deploy` once so the Solidity compiler is downloaded and cached.
-3. Run the demo once with the chain, then once without it, so both paths are known.
-4. Record a screen video of a full run. Put the repository, slides and video on a USB stick.
+1. Use a clean checkout and virtual environment; install with `python -m pip install -e ".[test]"` and run `python -m pytest -q`.
+2. Install Foundry Anvil if the blockchain path is being tested. From the repository root, run `python -m shrinkhala_blockchain.deploy` after starting the local node.
+3. Run the demo with and without the local chain so both the real-chain and stand-in paths are understood.
+4. Confirm the frontend offline walkthrough opens from `frontend/index.html`.
 
-## Start-up on the laptop (2 minutes before the slot)
+## Start local services
 
+```bash
+anvil
 ```
-anvil                                              # terminal 1, leave it running
-python -m shrinkhala_blockchain.deploy             # terminal 2
-export SHRINKHALA_DEPLOYMENT_FILE=deployment.json  # Windows PowerShell: $env:SHRINKHALA_DEPLOYMENT_FILE="deployment.json"
+
+In another terminal:
+
+```bash
+python -m shrinkhala_blockchain.deploy
 ```
-Open `frontend/index.html` in the browser, already on the recorded session.
 
-## Timing
+Set the deployment-file variable only if the file is stored outside the default location:
 
-| Time | Say or do |
+```powershell
+$env:SHRINKHALA_DEPLOYMENT_FILE="deployment.json"
+```
+
+Open `frontend/index.html` and select the recorded synthetic walkthrough or a newly generated synthetic session.
+
+## Walkthrough sequence
+
+| Elapsed time | Demonstration |
 |---|---|
-| 0:00 | Problem: in a team of AI agents, one injected message can spread to every agent. |
-| 1:00 | Architecture, one slide: A agents, B hash chain, C detector and healer, D blockchain, E audit trail, the pipeline between them, the contract that keeps them independent. |
-| 2:30 | Run `python examples/demo_pipeline.py`. Read the first line aloud: which parts are real and which are stand-ins. Point at turn 2: injection confirmed and blocked before the next agent sees it, followed by rollback and resume. The safe default does **not** slash because no independent second signal is wired. Only when explicitly showing the teaching-only path, run `python examples/demo_pipeline.py --demo-second-signal` and state clearly that the signal is simulated, not independent evidence. |
-| 4:30 | Switch to the frontend. Use the walkthrough from Start. Show the session path (T2 struck out, T2 re-run), then press "Verify chain in this browser", then "Tamper test" and show it turn red. |
-| 6:30 | Results slide. `results/pipeline_experiment.md`: 27 of 33 handwritten attacks healed, every rollback correct, 0 false alarms on controls, and say which payloads were missed (paraphrase, translation). Say that the agents are mock and the payloads are not from a dataset. If `results/detection.md` exists, show it too. |
-| 8:00 | Related work, one slide: PropGuard does trace and repair. Agent Flight Recorder does hash chains with on-chain anchoring. ERC-8004 does on-chain agent identity. We do not claim those. What we defend is the closed loop with checked safety, epoch checkpoints and graded penalties, and we say it is not yet measured. |
-| 9:00 | Limits and next steps. Questions. |
+| 0:00 | Explain the problem: an injected message in a multi-agent workflow can contaminate later agent turns. |
+| 1:00 | Show the architecture: A agent swarm, B hash chain, C detector/healer, D blockchain, E audit trail, and the integration pipeline. |
+| 2:30 | Run `python examples/demo_pipeline.py`. Identify which components are real and which are stand-ins. Show detection, rollback and resume. The safe default does not slash because no independent second signal is wired. The optional `--demo-second-signal` flag is simulated and must be described as such. |
+| 4:30 | Open the frontend walkthrough. Show the session path, use “Verify chain in this browser”, then run the tamper test. |
+| 6:30 | Show `results/pipeline_experiment.md`. State that the experiment uses handwritten payloads, mock agents and a stand-in chain. Report misses as limitations; do not present this as a real-dataset detector evaluation. Show `results/detection.md` only after it contains a verified held-out evaluation. |
+| 8:00 | Discuss related work and the narrow contribution claims in `docs/novelty_ledger.md`. Clearly identify unsupported claims and unmeasured work. |
+| 9:00 | Explain current limitations and answer questions. |
 
-## If something fails
+## Failure handling
 
-1. Chain node fails: the demo falls back to a stand-in chain and says so. Say it aloud and continue.
-2. Supabase fails: the demo uses the in-memory table. Say so.
-3. Frontend fails: open `frontend/index.html` from the USB stick, or play the recorded video.
-4. Never hide a fallback.
+- If Anvil is unavailable, the demo may use a labelled stand-in chain. State that the on-chain path was not exercised.
+- If Supabase is unavailable, the demo may use in-memory audit storage. State that live storage was not exercised.
+- If the frontend is unavailable, report that verification step as not completed. Do not imply a live or recorded UI check passed when it did not.
+- Never hide a fallback or claim a skipped external-service test as passed.
 
-## Who does what
+## Reproducibility
 
-One person types, one person speaks, one person watches the time. Each member must be able to explain their own component line by line.
+Use synthetic records and fake credentials only. Do not expose raw benchmark prompts, user data, service-role keys, local deployment keys or private coordination details during the walkthrough.
