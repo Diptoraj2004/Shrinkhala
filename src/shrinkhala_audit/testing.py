@@ -17,14 +17,17 @@ class _Query:
         self.action = "select"
         self.filters: list[tuple[str, str, Any]] = []
         self.ordering: list[str] = []
+        self.columns = "*"
+        self.range_bounds: tuple[int, int] | None = None
         self.inserted: dict[str, Any] | None = None
 
     def insert(self, row: dict[str, Any]) -> "_Query":
         self.action, self.inserted = "insert", row
         return self
 
-    def select(self, _columns: str) -> "_Query":
+    def select(self, columns: str) -> "_Query":
         self.action = "select"
+        self.columns = columns
         return self
 
     def eq(self, column: str, value: Any) -> "_Query":
@@ -37,6 +40,12 @@ class _Query:
 
     def order(self, column: str) -> "_Query":
         self.ordering.append(column)
+        return self
+
+    def range(self, start: int, end: int) -> "_Query":
+        if start < 0 or end < start:
+            raise ValueError("invalid range")
+        self.range_bounds = (start, end)
         return self
 
     def execute(self) -> _Response:
@@ -57,6 +66,12 @@ class _Query:
         ]
         for column in reversed(self.ordering):
             result.sort(key=lambda row: row[column])
+        if self.range_bounds is not None:
+            start, end = self.range_bounds
+            result = result[start : end + 1]
+        if self.columns != "*":
+            selected = [column.strip() for column in self.columns.split(",")]
+            result = [{key: row.get(key) for key in selected} for row in result]
         return _Response(result)
 
 
