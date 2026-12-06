@@ -1,24 +1,19 @@
-"""Component C package entry point.
+"""Public Component C package entry point.
 
-The contract (Section 3) says decide_healing returns the HealingDirective. component_c.decide_healing
-returns (directive, pruned_chain), so this wrapper returns only the directive. It can be removed
-once component_c.decide_healing is changed to match the contract.
+The contract's public decide_healing() returns a HealingDirective. Callers that
+need the verified retained chain should use the explicitly named
+decide_healing_with_pruned_chain() helper.
 """
-from . import component_c as _c
 from .component_c import (
     DetectionStatus,
     HealingDirective,
     InjectionDetectionResult,
     MissingChainFieldError,
     SafetyViolation,
+    decide_healing,
+    decide_healing_with_pruned_chain,
     detect,
 )
-
-
-def decide_healing(session_id: str, triggering_turn_id: int, chain: list) -> HealingDirective:
-    directive, _pruned_chain = _c.decide_healing(session_id, triggering_turn_id, chain)
-    return directive
-
 
 __all__ = [
     "DetectionStatus",
@@ -27,5 +22,6 @@ __all__ = [
     "MissingChainFieldError",
     "SafetyViolation",
     "decide_healing",
+    "decide_healing_with_pruned_chain",
     "detect",
 ]
