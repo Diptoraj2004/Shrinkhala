@@ -82,7 +82,12 @@ test("captions never repeat an agent's raw text", () => {
 });
 
 test("session summaries match the backend", () => {
-  const rows = sample.entries.map((e) => ({ session_id: e.session_id, timestamp: e.timestamp, entry_type: e.entry_type, full_payload: e.full_payload }));
+  const rows = sample.entries.map((e) => ({
+    session_id: e.session_id,
+    timestamp: e.timestamp,
+    entry_type: e.entry_type,
+    detection_status: e.entry_type === "DETECTION" ? e.full_payload.detection_status : null,
+  }));
   const [only] = Audit.sessionSummaries(rows);
   assert.strictEqual(only.count, sample.entries.length);
   assert.strictEqual(only.injection, true);
