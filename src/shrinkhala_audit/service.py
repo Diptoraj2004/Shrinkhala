@@ -13,10 +13,10 @@ from .models import AgentCardAttestation, AuditTrailEntry, SessionSummary, utc_t
 @lru_cache(maxsize=1)
 def _supabase_client() -> Any:
     url = os.environ.get("SUPABASE_URL")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or os.environ.get("SUPABASE_KEY")
+    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
     if not url or not key:
         raise RuntimeError(
-            "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_KEY)"
+            "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY; the service-role key must remain server-side"
         )
 
     from supabase import create_client
