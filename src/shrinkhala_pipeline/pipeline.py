@@ -82,9 +82,19 @@ class Pipeline:
             if self.chain is not None:
                 try:
                     self.audit(self.chain.register_agent(attestation.agent_card_hash, entry.agent_address))
-                except Exception as error:  # the contract rejects a second registration of the same address
+                except Exception as error:  # duplicate registration is safe only for the same card
                     if "already registered" not in str(error).lower():
                         raise
+                    read_hash = getattr(self.chain, "get_agent_card_hash", None)
+                    if not callable(read_hash):
+                        raise RuntimeError(
+                            "agent address is already registered, but the chain client cannot verify its Agent Card hash"
+                        ) from error
+                    existing_hash = read_hash(entry.agent_address)
+                    if not isinstance(existing_hash, str) or existing_hash.lower() != attestation.agent_card_hash.lower():
+                        raise RuntimeError(
+                            f"agent address {entry.agent_address} is registered with a different Agent Card hash"
+                        ) from error
         return attestations
 
     def ingest_turn(self, event: Any) -> Any:
@@ -124,6 +134,24 @@ class Pipeline:
                 "a clean turn strictly before the triggering turn; this session "
                 "has no supported preceding clean checkpoint"
             )
+        # Obtain and validate the independent signal and policy result before
+        # mutating either the in-memory chain (B) or the EVM state (D).
+        second_signal = False
+        amount = 0
+        if self.chain is not None:
+            if self.independent_signal_provider is not None:
+                second_signal = self.independent_signal_provider(detection, record, event)
+                if type(second_signal) is not bool:
+                    raise TypeError("independent_signal_provider must return bool")
+            amount = self.slash_amount(
+                detection.confidence,
+                self.chain.get_stake(address),
+                detection.detection_status,
+                second_signal=second_signal,
+            )
+            if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
+                raise ValueError("slash_amount must return a non-negative integer")
+
         truncation = self.gateway.truncate_chain(session_id, rollback_to_turn_id)
         self.audit(directive)
         self.audit(truncation)
@@ -135,19 +163,10 @@ class Pipeline:
                     session_id, turn_id, directive.rollback_to_turn_id, directive.reason, address
                 )
             )
-            second_signal = False
-            if self.independent_signal_provider is not None:
-                second_signal = self.independent_signal_provider(detection, record, event)
-                if type(second_signal) is not bool:
-                    raise TypeError("independent_signal_provider must return bool")
-            amount = self.slash_amount(
-                detection.confidence,
-                self.chain.get_stake(address),
-                detection.detection_status,
-                second_signal=second_signal,
-            )
             if amount > 0:
-                self.audit(_with_session(self.chain.slash(address, amount, directive.reason), session_id, turn_id))
+                self.audit(_with_session(
+                    self.chain.slash(address, amount, directive.reason), session_id, turn_id
+                ))
                 slashed = True
         self._pending.setdefault(session_id, []).append(_Heal(directive, address, slashed))
         return record.model_copy(update={"forwarded": False})
@@ -173,7 +192,8 @@ class Pipeline:
 
     def _finish_heals(self, session_id: str) -> None:
         """Once a resumed run is healthy, re-authorize each slashed agent at its rollback checkpoint."""
-        for heal in self._pending.pop(session_id, []):
+        pending = self._pending.get(session_id, [])
+        for heal in pending:
             if not (heal.slashed and self.chain is not None):
                 continue
             if heal.directive.rollback_to_turn_id == -1:
@@ -187,3 +207,5 @@ class Pipeline:
                 checkpoint_hash = checkpoint.computed_hash
             record = self.chain.reauthorize(heal.agent_address, checkpoint_hash)
             self.audit(_with_session(record, session_id, heal.directive.rollback_to_turn_id))
+        # Keep recovery information until every required re-authorization succeeds.
+        self._pending.pop(session_id, None)
