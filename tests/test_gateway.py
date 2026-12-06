@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from uuid import uuid4
 
 import pytest
@@ -42,16 +43,24 @@ def test_ingest_builds_hash_chain_using_frozen_formula() -> None:
         for index in range(1, len(chain))
     )
     assert all(record.verification_status == VerificationStatus.VALID for record in chain)
-    assert all(not record.forwarded for record in chain)
+    assert all(record.forwarded for record in chain)
 
     event = events[3]
-    payload = (
-        f"{chain[2].computed_hash}|{event.session_id}|{event.turn_id}|"
-        f"{event.agent_id}|{event.raw_output}|{event.timestamp}"
-    )
-    independent_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    payload = {
+        "version": 2,
+        "previous_hash": chain[2].computed_hash,
+        "session_id": event.session_id,
+        "turn_id": event.turn_id,
+        "agent_id": event.agent_id,
+        "recipient_agent_id": event.recipient_agent_id,
+        "raw_output": event.raw_output,
+        "timestamp": event.timestamp,
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    independent_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     assert compute_link_hash(chain[2].computed_hash, event) == independent_hash
     assert chain[3].computed_hash == independent_hash
+    assert chain[3].hash_version == 2
 
 
 def test_truncate_chain_removes_later_turns_and_preserves_tip() -> None:
