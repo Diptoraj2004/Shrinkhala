@@ -70,7 +70,7 @@
       raw_output: event.raw_output,
       timestamp: event.timestamp,
     };
-    const canonical = JSON.stringify(Object.fromEntries(Object.entries(payload).sort(([a], [b]) => a.localeCompare(b))));
+    const canonical = JSON.stringify(Object.fromEntries(Object.entries(payload).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))));
     return sha256Hex(canonical);
   }
 
