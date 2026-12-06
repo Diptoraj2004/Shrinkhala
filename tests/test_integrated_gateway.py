@@ -1,4 +1,5 @@
 import hashlib
+import json
 
 import pytest
 
@@ -40,9 +41,20 @@ def test_chain_positions_links_and_genesis(gateway):
 
 def test_hash_matches_independent_recomputation_of_the_contract_formula(gateway):
     event = make_event(0)
-    payload = f"GENESIS|{SESSION}|0|agent_1|output 0|2026-10-18T14:32:00.000Z"
-    assert gateway.get_chain(SESSION)[0].computed_hash == hashlib.sha256(payload.encode()).hexdigest()
-    assert compute_link_hash("GENESIS", event) == hashlib.sha256(payload.encode()).hexdigest()
+    payload = {
+        "version": 2,
+        "previous_hash": "GENESIS",
+        "session_id": SESSION,
+        "turn_id": 0,
+        "agent_id": "agent_1",
+        "recipient_agent_id": "agent_2",
+        "raw_output": "output 0",
+        "timestamp": "2026-10-18T14:32:00.000Z",
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    expected = hashlib.sha256(canonical.encode()).hexdigest()
+    assert gateway.get_chain(SESSION)[0].computed_hash == expected
+    assert compute_link_hash("GENESIS", event) == expected
     assert len(gateway.get_chain(SESSION)[0].computed_hash) == 64
 
 
@@ -92,7 +104,7 @@ def test_first_turn_must_be_zero():
 
 def test_verify_chain_detects_tampering_from_the_broken_link_onward(gateway):
     assert all(r.verification_status == VerificationStatus.VALID for r in gateway.verify_chain(SESSION))
-    gateway._events[SESSION][2]["raw_output"] = "tampered"
+    gateway._events[SESSION][2]["recipient_agent_id"] = "attacker-controlled-agent"
     statuses = [r.verification_status.value for r in gateway.verify_chain(SESSION)]
     assert statuses == ["VALID", "VALID", "INVALID", "INVALID", "INVALID"]
 
@@ -125,7 +137,8 @@ def test_get_chain_returns_detached_records(gateway):
     assert len(gateway.get_chain(SESSION)) == 5
 
     returned = gateway.get_chain(SESSION)
-    returned[0].computed_hash = "f" * 64
+    with pytest.raises(Exception):
+        returned[0].computed_hash = "f" * 64
     assert gateway.get_chain(SESSION)[0].computed_hash != "f" * 64
 
 
