@@ -42,7 +42,7 @@ The following are separate verification gates before merging the integration pul
 - Bhumika's review of the additive gateway adapter.
 - A clean-machine run of the entire test suite and demo.
 
-Do not report the previous 74-Python-test target as passed until the complete suite passes in the current integration branch. Component A's owner reported 36/36 local tests, including a separate pytest 8.4.2 environment; that report is not a substitute for the integrated run.
+The merged main branch CI run on 2026-12-06 passed 106 Python tests with one Anvil-dependent test skipped because no local EVM node/deployment file was configured; frontend logic tests also passed. Component A's earlier owner-reported 36/36 local tests are separate from this integrated result.
 
 ## Install
 
