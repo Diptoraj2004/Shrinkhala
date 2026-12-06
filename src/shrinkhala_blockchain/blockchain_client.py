@@ -26,8 +26,11 @@ def session_to_bytes32(session_id: str) -> bytes:
 
 def hex_to_bytes32(hex_str: str) -> bytes:
     """Our hashes are 64 lowercase hex chars (no 0x). Contract wants 32 raw bytes."""
+    if not isinstance(hex_str, str):
+        raise TypeError("hash must be a hexadecimal string")
     h = hex_str[2:] if hex_str.startswith("0x") else hex_str
-    assert len(h) == 64, "hash must be 64 hex chars"
+    if len(h) != 64 or any(char not in "0123456789abcdefABCDEF" for char in h):
+        raise ValueError("hash must be exactly 64 hexadecimal characters")
     return bytes.fromhex(h)
 
 
@@ -59,7 +62,8 @@ def new_agent_address() -> str:
 class ShrinkhalaChain:
     def __init__(self, rpc_url: str = None, deployment_file=None):
         self.w3 = Web3(Web3.HTTPProvider(rpc_url or config.rpc_url()))
-        assert self.w3.is_connected(), "Cannot reach the node. Is Anvil running?  (run: anvil)"
+        if not self.w3.is_connected():
+            raise RuntimeError("Cannot reach the configured EVM node. Start the node and check RPC_URL.")
         path = deployment_file or config.deployment_file()
         with open(path) as f:
             info = json.load(f)
@@ -73,9 +77,15 @@ class ShrinkhalaChain:
               agent_address=None, details_fn=None) -> BlockchainEventRecord:
         tx_hash = fn.transact({"from": self.gateway})
         receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash)
-        assert receipt.status == 1, "transaction reverted"
-        # read the event the contract emitted, to get the real values
-        ev = getattr(self.contract.events, event_name)().process_receipt(receipt)[0]["args"]
+        if receipt.status != 1:
+            raise RuntimeError(f"{event_name} transaction {tx_hash_str(tx_hash)} reverted")
+        # Read the event emitted by the contract; do not assume it is present.
+        decoded = getattr(self.contract.events, event_name)().process_receipt(receipt)
+        if not decoded:
+            raise RuntimeError(
+                f"{event_name} transaction {tx_hash_str(tx_hash)} succeeded but emitted no matching event"
+            )
+        ev = decoded[0]["args"]
         block = self.w3.eth.get_block(receipt.blockNumber)
         details = details_fn(ev) if details_fn else {}
         details["gas_used"] = receipt.gasUsed        # needed for the gas report
@@ -151,6 +161,14 @@ class ShrinkhalaChain:
             return None
         return AgentState(authorized=authorized, stake=stake,
                           last_checkpoint=bytes32_to_hex(last_cp))
+
+    def get_agent_card_hash(self, agent_address: str) -> Optional[str]:
+        """Return the registered Agent Card hash, or None for an unknown address."""
+        addr = Web3.to_checksum_address(agent_address)
+        card_hash, registered, _authorized, _stake, _last_cp = self.contract.functions.agents(addr).call()
+        if not registered:
+            return None
+        return bytes(card_hash).hex()
 
     def get_stake(self, agent_address: str) -> int:
         state = self.get_agent_state(agent_address)
