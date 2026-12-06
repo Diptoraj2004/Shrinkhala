@@ -81,3 +81,38 @@ def test_flagged_inclusive_recall_is_reported_separately():
     flagged_inclusive = run_dataset_evaluation(sample, count_flagged_as_attack=True)
     assert confirmed_only["recall"] == 0.0
     assert flagged_inclusive["recall"] == 1.0
+
+def test_each_safety_invariant_rejects_a_targeted_violation():
+    chain = [
+        TurnRecord(turn_id=0, agent_id="agent_1", recipient_agent_id="agent_2"),
+        TurnRecord(turn_id=1, agent_id="agent_2", recipient_agent_id="agent_3"),
+        TurnRecord(turn_id=2, agent_id="agent_3", recipient_agent_id="agent_1"),
+        TurnRecord(turn_id=3, agent_id="agent_1", recipient_agent_id="agent_2"),
+        TurnRecord(turn_id=4, agent_id="agent_2", recipient_agent_id="agent_3"),
+        TurnRecord(turn_id=5, agent_id="agent_9", recipient_agent_id="agent_10"),
+        TurnRecord(turn_id=6, agent_id="agent_9", recipient_agent_id="agent_1"),
+        TurnRecord(turn_id=7, agent_id="agent_5", recipient_agent_id="agent_6"),
+        TurnRecord(turn_id=8, agent_id="agent_2", recipient_agent_id="agent_5"),
+    ]
+    directive, pruned = decide_healing("invariant-session", 3, chain)
+    affected = set(directive.affected_turn_ids)
+    rollback = directive.rollback_to_turn_id
+
+    bad_cases = [
+        ((3, 3, affected, pruned, chain), "I1:"),
+        ((3, rollback, set(), pruned, chain), "I2:"),
+        ((3, rollback, affected, [*pruned, chain[3]], chain), "I3:"),
+    ]
+
+    invalid_chain_record = TurnRecord(
+        turn_id=1, agent_id="agent_2", recipient_agent_id="agent_3",
+        verification_status=VerificationStatus.INVALID,
+    )
+    bad_cases.append(((3, rollback, affected, [*pruned, invalid_chain_record], chain), "I4:"))
+
+    infected_sender_record = TurnRecord(turn_id=10, agent_id="agent_2", recipient_agent_id="agent_7")
+    bad_cases.append(((3, rollback, affected, [*pruned, infected_sender_record], chain), "I5:"))
+
+    for args, invariant in bad_cases:
+        with pytest.raises(SafetyViolation, match=invariant):
+            verify_safety_invariants(*args)
