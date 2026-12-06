@@ -22,7 +22,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install project and test dependencies
-        run: python -m pip install --upgrade pip && python -m pip install -e ".[test]"
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[test,api]"
       - name: Compile Python source and tests
         run: python -m compileall -q src tests
       - name: Run pytest
@@ -38,5 +38,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Install React dependencies
+        working-directory: frontend-react
+        run: npm install --no-audit --no-fund
+      - name: Build static React application
+        working-directory: frontend-react
+        run: npm run build
       - name: Run frontend integrity tests
         run: node frontend/test_audit.js
