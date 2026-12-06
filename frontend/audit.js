@@ -53,9 +53,25 @@
     return h.map((x) => x.toString(16).padStart(8, "0")).join("");
   }
 
-  // Contract Section 2: previous_hash|session_id|turn_id|agent_id|raw_output|timestamp
-  function linkHash(previousHash, event) {
-    return sha256Hex([previousHash, event.session_id, event.turn_id, event.agent_id, event.raw_output, event.timestamp].join("|"));
+  // Version 1 is retained only for the recorded walkthrough. Version 2 hashes
+  // canonical JSON and includes the recipient, preventing sender/recipient edits
+  // from being detached from the verified handoff record.
+  function linkHash(previousHash, event, hashVersion = 1) {
+    if (hashVersion < 2) {
+      return sha256Hex([previousHash, event.session_id, event.turn_id, event.agent_id, event.raw_output, event.timestamp].join("|"));
+    }
+    const payload = {
+      version: 2,
+      previous_hash: previousHash,
+      session_id: event.session_id,
+      turn_id: event.turn_id,
+      agent_id: event.agent_id,
+      recipient_agent_id: event.recipient_agent_id,
+      raw_output: event.raw_output,
+      timestamp: event.timestamp,
+    };
+    const canonical = JSON.stringify(Object.fromEntries(Object.entries(payload).sort(([a], [b]) => a.localeCompare(b))));
+    return sha256Hex(canonical);
   }
 
   // ---- Replay an audit timeline into turns, a live chain, rollbacks and chain events ----
@@ -99,7 +115,8 @@
     let previous = "GENESIS";
     let broken = false;
     const links = chain.map((attempt, position) => {
-      const recomputed = linkHash(previous, attempt.event);
+      const version = attempt.link && attempt.link.hash_version ? attempt.link.hash_version : 1;
+      const recomputed = linkHash(previous, attempt.event, version);
       const stored = attempt.link ? attempt.link.computed_hash : null;
       const ok = !broken && recomputed === stored && attempt.link.previous_hash === previous;
       if (!ok) broken = true;
@@ -169,7 +186,7 @@
       if (row.timestamp < s.first) s.first = row.timestamp;
       if (row.timestamp > s.last) s.last = row.timestamp;
       s.count += 1;
-      if (row.entry_type === "DETECTION" && row.full_payload && row.full_payload.detection_status === "CONFIRMED_INJECTION") s.injection = true;
+      if (row.entry_type === "DETECTION" && row.detection_status === "CONFIRMED_INJECTION") s.injection = true;
       map.set(row.session_id, s);
     }
     return Array.from(map.values()).sort((a, b) => (a.last < b.last ? 1 : -1));
