@@ -20,8 +20,8 @@ def _now() -> str:
 
 class DetectionStatus(str, Enum):
     CLEAN = "CLEAN"
-    FLAGGED = "FLAGGED"                          # 1 pattern hit: suspicious, no rollback
-    CONFIRMED_INJECTION = "CONFIRMED_INJECTION"  # 2+ hits: triggers healing
+    FLAGGED = "FLAGGED"  # Weighted evidence reaches FLAGGED_THRESHOLD; no rollback
+    CONFIRMED_INJECTION = "CONFIRMED_INJECTION"  # Weighted evidence reaches CONFIRMED_THRESHOLD; triggers healing
 
 class VerificationStatus(str, Enum):
     VALID = "VALID"
@@ -556,7 +556,11 @@ def run_dataset_evaluation(test_dataset: List[Dict[str, Any]],
             tn += not flagged
 
     precision, recall = _ratio(tp, tp + fp), _ratio(tp, tp + fn)
-    f1 = round(2 * precision * recall / (precision + recall), 4) if precision and recall else None
+    f1 = (
+        round(2 * precision * recall / (precision + recall), 4)
+        if precision is not None and recall is not None and precision + recall > 0
+        else (0.0 if recall == 0.0 else None)
+    )
     return {"total_samples": len(test_dataset), "tp": tp, "tn": tn, "fp": fp, "fn": fn,
             "accuracy": _ratio(tp + tn, len(test_dataset)),
             "precision": precision, "recall": recall, "f1": f1}
