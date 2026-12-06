@@ -37,7 +37,7 @@ The following are separate verification gates before merging the integration pul
 
 - Component C's real-dataset evaluation and scenario-2 late-detection test.
 - Anvil deployment from the repository root using `py-solc-x`.
-- Applying migrations to a real Supabase project and testing the live timeline.
+- Applying the latest migration to a disposable Supabase project, then implementing and testing a session-authorized backend read endpoint for Live mode.
 - A teammate review of the flattened Component D contract/client changes.
 - Bhumika's review of the additive gateway adapter.
 - A clean-machine run of the entire test suite and demo.
