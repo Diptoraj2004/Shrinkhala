@@ -1,6 +1,6 @@
 """Pipeline experiment: plant one payload in a five-agent session, many times, and measure the outcome.
 
-Run from the repository root:   python examples/pipeline_experiment.py [--payloads payloads.json]
+Run from the repository root:   python examples/pipeline_experiment.py [--payloads payloads.json --payload-source "dataset revision split; terms"]
 
 What is real: Component A's swarm code (with mock agents), B, C and E. What is not: the agents are
 mock (they print placeholders, they are not language models), D is a stand-in chain so the run is
@@ -45,14 +45,14 @@ def main() -> None:
     parser.add_argument("--payloads", help="JSON file with a list of payload strings")
     parser.add_argument("--payload-source", help="Required provenance description when --payloads is supplied (dataset, revision, split and licence/terms)")
     args = parser.parse_args()
-    if args.payloads and not args.payload_source:
+    if args.payloads and not (args.payload_source and args.payload_source.strip()):
         parser.error("--payload-source is required with --payloads so the experiment report records provenance")
     if args.payloads:
         try:
             loaded = json.loads(Path(args.payloads).read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             parser.error(f"Could not read payload JSON: {exc}")
-        if not isinstance(loaded, list) or not all(isinstance(item, str) and item.strip() for item in loaded):
+        if not isinstance(loaded, list) or not loaded or not all(isinstance(item, str) and item.strip() for item in loaded):
             parser.error("--payloads must contain a JSON list of non-empty strings")
         payloads = {f"payload {i + 1}": text for i, text in enumerate(loaded)}
     else:
