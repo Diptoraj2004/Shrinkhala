@@ -94,7 +94,7 @@ def test_each_safety_invariant_rejects_a_targeted_violation():
         TurnRecord(turn_id=7, agent_id="agent_5", recipient_agent_id="agent_6"),
         TurnRecord(turn_id=8, agent_id="agent_2", recipient_agent_id="agent_5"),
     ]
-    directive, pruned = decide_healing("invariant-session", 3, chain)
+    directive, pruned = decide_healing_with_pruned_chain("invariant-session", 3, chain)
     affected = set(directive.affected_turn_ids)
     rollback = directive.rollback_to_turn_id
 
