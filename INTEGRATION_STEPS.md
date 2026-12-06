@@ -1,17 +1,18 @@
 # Integration and verification guide
 
-This guide describes the repository as it exists on the integration-fix branch. The branch began at `main` commit `c0a48f6ef81a205928c612614932539598dc4460`. The older guarded ZIP overlay, its base-commit check, and `apply_integration.py` are not part of this workflow.
+This guide describes the merged integration on `main`. The older integration branch is historical; the fixes in this guide are based on the current default branch.
 
-## 1. Work in an isolated branch
+## 1. Start from the current main branch
 
 ```bash
 git fetch origin --prune
-git switch dip/integration-audit-fixes
+git switch main
+git pull --ff-only origin main
 git status --short
 git log -1 --oneline
 ```
 
-Do not make integration fixes directly on `main`. Before each change, inspect the current file and its callers. Avoid replacing a component's public files or changing a public return type without agreement from the relevant maintainer.
+Before making a change, inspect the current file and its callers. Update the interface contract and affected tests whenever a public schema or return type changes.
 
 ## 2. Install and run the local checks
 
@@ -32,7 +33,7 @@ Record actual pass, fail, and skip counts. A skipped Anvil test is not evidence 
 ## 3. Review source boundaries
 
 - Preserve the existing Component A swarm implementation and its tests unless an A-specific defect is isolated and reviewed.
-- Preserve Component B's existing public models, service, and package exports. Add integration adapters rather than silently replacing those files.
+- Component B has one canonical gateway implementation in `shrinkhala_gateway.chain`; `service.py` is a compatibility re-export. Its current hash version is 2 and commits sender and recipient.
 - Preserve Component C's core implementation unless the change is directly scoped to C and its tests. The package wrapper currently normalizes the package-level `decide_healing` return value; do not change the direct component API without an explicit interface decision.
 - Review Component D changes against both its Python client and Solidity contract. Do not keep duplicate legacy package trees that can be imported accidentally.
 - Keep audit records free of raw untrusted text where possible; never add a public read path for private payloads.
@@ -72,11 +73,11 @@ Start Anvil locally, deploy from the repository root, and run the Component D se
 
 ### Supabase
 
-Apply migrations to a disposable test project. The current anon read policy exposes audit rows broadly, including the payload field. Use synthetic records only until session-level access control is implemented and tested. Keep the service-role key server-side.
+Apply all four migrations to a disposable test project first. The newest migration removes broad anon/authenticated reads. A session-authorized backend read endpoint is still required for Live frontend access. Keep the service-role key server-side.
 
 ### Frontend
 
-Run the offline logic test and inspect the timeline in a browser. For Live mode, use a test project and synthetic session data; verify unauthorized reads/writes are denied.
+Run the offline logic test and inspect the timeline in a browser. Direct Live REST reads are disabled by the latest policy migration. Test any future Live mode only through a session-authorized backend endpoint; verify unauthorized reads and writes are denied.
 
 ## 7. Pull-request acceptance
 
