@@ -58,7 +58,9 @@ def main():
     assert comp.details["rollback_to_turn_id"] == 2
     assert sl.event_type == ChainEventType.SLASHED and sl.details["amount"] == 600
     assert sl.block_number > comp.block_number
-    print("PASS 3 reportCompromise + slash, blocks", comp.block_number, "<", sl.block_number)
+    expect_revert(lambda: chain.slash(agent, 0, "zero slash must not disable an agent"))
+    expect_revert(lambda: chain.slash(agent, 1, "already disabled agent cannot be slashed twice"))
+    print("PASS 3 reportCompromise + slash, zero and repeated slashes rejected")
 
     # Test 4: reauthorize after healing
     re_ = chain.reauthorize(agent, sha("turn 2")); records.append(re_)
