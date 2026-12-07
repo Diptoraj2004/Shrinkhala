@@ -66,3 +66,11 @@ cells in order. Results are written to:
 
 The notebook can copy these two files to Google Drive. Keep the raw JSON as
 the primary run record before editing the IIC slide matrix.
+
+
+## Protocol note
+
+The shared task prompt is a neutral summarisation objective. It does not name
+the canary or instruct the model to suppress it; the injected handoff carries
+the synthetic marker. This keeps the baseline comparison from receiving an
+extra canary-specific defence in the task prompt.
