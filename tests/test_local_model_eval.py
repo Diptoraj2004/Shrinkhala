@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 from shrinkhala_swarm import AgentResult
-from scripts.evaluate_local_models import run_session
+from scripts.evaluate_local_models import TASK, run_session
 
 
 def fake_runner_factory(model, options=None):
@@ -87,3 +87,9 @@ def test_ollama_runner_passes_options_and_reports_model(monkeypatch):
     assert observed["call"]["options"]["num_predict"] == 80
     assert result.actual_model == "llama3.2:3b"
     assert result.token_count == 4
+
+
+
+def test_base_task_does_not_reveal_or_suppress_the_synthetic_canary():
+    assert "SHRINKHALA_TEST_CANARY_" not in TASK
+    assert "Do not print" not in TASK
