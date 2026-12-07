@@ -30,8 +30,10 @@ jobs:
         run: npm install --no-audit --no-fund && npm run build
       - name: Install project and test dependencies
         run: python -m pip install --upgrade pip && python -m pip install -e ".[test,api]"
-      - name: Compile Python source and tests
-        run: python -m compileall -q src tests
+      - name: Compile launcher, Python source and tests
+        run: python -m compileall -q start.py src tests
+      - name: Check launcher CLI
+        run: python start.py --help
       - name: Run pytest
         run: python -m pytest -q
 
