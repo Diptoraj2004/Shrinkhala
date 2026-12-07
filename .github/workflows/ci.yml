@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   python:
-    name: Python tests
+    name: Python tests and API/static integration
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -21,15 +21,24 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - name: Install React dependencies and build dashboard
+        working-directory: frontend-react
+        run: npm install --no-audit --no-fund && npm run build
       - name: Install project and test dependencies
         run: python -m pip install --upgrade pip && python -m pip install -e ".[test,api]"
-      - name: Compile Python source and tests
-        run: python -m compileall -q src tests
+      - name: Compile launcher, Python source and tests
+        run: python -m compileall -q start.py src tests
+      - name: Check launcher CLI
+        run: python start.py --help
       - name: Run pytest
         run: python -m pytest -q
 
   frontend:
-    name: Frontend logic tests
+    name: Frontend integrity tests
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -37,7 +46,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "26"
       - name: Install React dependencies
         working-directory: frontend-react
         run: npm install --no-audit --no-fund

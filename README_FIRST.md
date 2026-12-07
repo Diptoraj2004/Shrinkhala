@@ -1,60 +1,79 @@
 # Shrinkhala quick start
 
-This repository is the source of truth. The old ZIP-overlay workflow and its `apply_integration.py` script are not part of the current checkout; do not follow instructions that require them.
+This repository is the source of truth. The old ZIP-overlay workflow and its apply_integration.py script are not part of the current checkout; do not follow instructions that require them.
 
-The integration-fix branch was created from `main` at commit `c0a48f6ef81a205928c612614932539598dc4460`. Review all branch changes before opening or merging a pull request.
+## One-command local demonstration
 
-## Set up
+Python 3.10+ is required. The launcher creates/reuses an isolated virtual environment, installs the Python API dependencies, downloads a compatible Node.js LTS runtime if necessary, builds React, runs the Python and frontend checks, initialises SQLite, starts FastAPI and prints the browser URL.
 
-Python 3.10 or newer is required.
+From a terminal on Linux/macOS:
 
-```bash
-python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# macOS/Linux: source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -e ".[test]"
-```
+~~~bash
+curl -fsSL https://raw.githubusercontent.com/Diptoraj2004/Shrinkhala/feature/colab-launcher-sqlite/start.py | python -
+~~~
 
-## Verify the local checkout
+From PowerShell:
 
-```bash
+~~~powershell
+(Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/Diptoraj2004/Shrinkhala/feature/colab-launcher-sqlite/start.py').Content | py -
+~~~
+
+The launcher clones this review branch into a Shrinkhala folder in the current directory. It does not overwrite an existing folder. On later runs, enter the cloned folder and use:
+
+~~~bash
+python start.py
+~~~
+
+The application binds to 127.0.0.1 only. The printed URL is for the same computer; it is not a public hosted link. Stop the server with Ctrl+C. Local sessions persist in data/shrinkhala.sqlite3.
+
+## Google Colab verification
+
+Colab is used to build the frontend, install dependencies, execute tests and preserve the SQLite test database/report in Google Drive. It does not start a public web service or attempt to keep the runtime alive. Colab runtimes can be terminated by Google.
+
+In a Colab notebook:
+
+~~~python
+!git clone --depth 1 --branch feature/colab-launcher-sqlite https://github.com/Diptoraj2004/Shrinkhala.git
+%cd /content/Shrinkhala
+!python start.py --mode colab
+~~~
+
+The launcher asks to mount Google Drive and stores the SQLite file and run log under MyDrive/Shrinkhala/. If Drive cannot be mounted, it reports that it is using temporary runtime storage.
+
+A ready-to-open notebook is at notebooks/Shrinkhala_Colab_Verification.ipynb.
+
+## What the local demo proves
+
+- A–C use the existing orchestration, gateway and detector/healing implementation.
+- Demo agents produce deterministic outputs; they are not live LLM agents.
+- D uses an in-memory stand-in in the controlled API demo; no EVM transaction is sent.
+- No independent second signal is supplied, so slashing remains fail-closed.
+- SQLite stores local session/event display data across application restarts. Component B remains responsible for hash-chain integrity; SQLite itself is not a tamper-proof ledger.
+- The historical walkthrough is a separate recorded fixture and labels its simulated slashing signal.
+
+Do not present a mock agent, stand-in blockchain event or simulated second signal as a live external service result.
+
+## Test manually
+
+~~~bash
 python -m pytest -q
 node frontend/test_audit.js
-python examples/demo_pipeline.py
-python examples/pipeline_experiment.py
-```
+~~~
 
-The pipeline experiment uses mock agents, a stand-in blockchain and handwritten default inputs. It is a smoke experiment, not a real-dataset detector benchmark.
+If a local Anvil node and deployment file are not present, the Component D Anvil test is skipped with an explicit reason. A skipped external-service test is not a pass.
 
-## Run a labelled detector evaluation
+## Storage and Supabase
 
-Use only a confirmed, licensed, version-pinned dataset file and its exact held-out split. Never tune against that split. Keep the raw file and generated payload exports outside Git.
+The standalone API uses SQLite by default. Set SHRINKHALA_DB_PATH to change its location. Supabase integration remains a separately configured remote capability; local SQLite persistence does not imply that Supabase synchronisation is implemented.
 
-```bash
-python eval/run_detection_eval.py \
-  --input /path/to/heldout-test.jsonl \
-  --dataset-name "DATASET_NAME" \
-  --dataset-version "VERSION_OR_COMMIT" \
-  --split "test" \
-  --license "LICENSE" \
-  --text-field "text" \
-  --label-field "label" \
-  --positive-label "1" \
-  --id-field "id" \
-  --report results/detection.md
-```
+Never place a Supabase service-role key in React, a public repository or a browser environment. Backend secrets belong in environment variables or managed secrets.
 
-The current evaluator accepts CSV, JSON and JSONL. For a pipeline smoke run, export a small deterministic sample of positives to a local JSON file and pass both `--payloads` and a source description to `examples/pipeline_experiment.py`.
+## Research and evaluation boundaries
 
-See [the dataset plan](eval/DATASET_PLAN.md), [the evaluation guide](eval/README.md), and [the technical acceptance checklist](docs/TEAM_CHECKLIST.md).
+The current detector is a pattern/normalisation system. Its performance on unseen, paraphrased, translated and domain-shifted inputs has not been established by a verified held-out evaluation.
 
-## External services and safety
+The handwritten payload experiment is a pipeline smoke test with mock agents and a stand-in chain. It is not a detector benchmark or a measure of real-model agent behaviour.
 
-- The default demo uses in-memory audit storage and a stand-in blockchain when external services are not configured.
-- Anvil deployment requires a running local node and a deployment file. Do not commit `deployment.json`.
-- The current Supabase browser-read migration exposes audit rows to the anon role. Use synthetic sessions only until access is scoped to the intended session/viewer.
-- Never commit API keys, service-role keys, `.env` files, raw benchmark rows, or exported prompt payloads.
-- Slashing must remain fail-closed unless a real independent second-signal provider is implemented and reviewed. The demo-only signal is simulated evidence, not independent corroboration.
+No independent second-signal provider is wired into the integrated pipeline. The safe default is no slashing. The demo-only signal is simulated evidence, not independent corroboration.
 
-No full-suite, live-Supabase, deployed-chain, or real-dataset result should be described as passed until it has actually been run and its output reviewed.
+Keep unit tests, mocked pipeline tests, live-service tests, real-chain tests and clean-machine tests distinct in reports. Do not claim a skipped or unexecuted external-service check as passed.

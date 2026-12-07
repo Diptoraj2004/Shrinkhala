@@ -2,118 +2,81 @@
 
 **Containment of prompt-injection contagion in multi-agent LLM workflows through detection, rollback, chain integrity, on-chain checkpoints and append-only audit.**
 
-## Overview
+## One-command demonstration
 
-Shrinkhala inspects each agent turn before it is forwarded. When Component C confirms an injection, the pipeline uses sender/recipient relationships to identify the affected history, truncates the chain to the last clean turn, resumes Component A from the preserved task and context, records the actions, and can apply a graded blockchain penalty only when an independent second signal is explicitly supplied.
+Python 3.10+ is required. The cross-platform launcher creates or reuses a virtual environment, installs the project/API dependencies, prepares a compatible Node.js runtime if one is not available, builds the React dashboard, runs automated checks, initialises SQLite and starts FastAPI. It prints the application URL only after the API and dashboard are ready.
+
+Linux/macOS:
+
+~~~bash
+curl -fsSL https://raw.githubusercontent.com/Diptoraj2004/Shrinkhala/feature/colab-launcher-sqlite/start.py | python -
+~~~
+
+Windows PowerShell:
+
+~~~powershell
+(Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/Diptoraj2004/Shrinkhala/feature/colab-launcher-sqlite/start.py').Content | py -
+~~~
+
+The bootstrap command clones this review branch into a Shrinkhala subfolder in the current directory and does not overwrite an existing folder. After cloning, run python start.py from the repository directory. The server binds to 127.0.0.1 and is intended for a demonstration on the same computer, not public deployment.
+
+See README_FIRST.md for Google Colab verification instructions, storage details and demo limitations.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    A[A: Agent swarm] -->|AgentTurnEvent| P[Integration pipeline]
-    P --> B[B: SHA-256 chain]
-    P --> C[C: Detection and healing]
-    P --> D[D: Blockchain checkpoints]
-    P --> E[E: Audit trail]
-    E --> S[(Supabase audit_trail)]
-    S --> F[Frontend timeline]
-```
-
 | Part | Responsibility | Source |
 |---|---|---|
-| A | 3–6 agent orchestration, turn events, halt and resume | `src/shrinkhala_swarm/` |
-| B | Hash chain, verification and truncation | `src/shrinkhala_gateway/`; additive pipeline gateway adapter in `chain.py` |
-| C | Injection detection, forward tracing and healing directive | `src/shrinkhala_detection/` |
-| D | Epoch-versioned checkpoints, compromise reports and slashing policy | `src/shrinkhala_blockchain/` |
-| E | Append-only audit trail and Agent Card attestation | `src/shrinkhala_audit/` |
-| Pipeline | Connects A–E and runs the recovery loop | `src/shrinkhala_pipeline/` |
-| Frontend | Offline walkthrough and Supabase-backed timeline | `frontend/` |
+| A | Agent orchestration, turn events, halt and resume | src/shrinkhala_swarm/ |
+| B | SHA-256 hash chain, verification and truncation | src/shrinkhala_gateway/ |
+| C | Injection detection, forward tracing and healing directive | src/shrinkhala_detection/ |
+| D | Checkpoints, compromise reporting, re-authorisation and policy | src/shrinkhala_blockchain/ |
+| E | Append-only audit event model and storage | src/shrinkhala_audit/ |
+| API | Local FastAPI gateway and controlled demo | src/shrinkhala_api/ |
+| Persistence | SQLite session and event store | src/shrinkhala_api/storage.py |
+| Frontend | React/Vite security dashboard | frontend-react/ |
 
-## Integration state
+## Storage
 
-This repository snapshot is an integration candidate, not a claim that every external service or live-chain step has been independently verified. Component A's existing GitHub implementation is preserved by the integration overlay. The overlay deliberately does not copy files into `src/shrinkhala_swarm/`, `src/shrinkhala_gateway/models.py`, `src/shrinkhala_gateway/service.py`, or the existing `src/shrinkhala_gateway/__init__.py`.
+The standalone API uses SQLite as its local persistent session store. By default, it creates data/shrinkhala.sqlite3; override the location with SHRINKHALA_DB_PATH.
 
-The following are separate verification gates before merging the integration pull request:
+SQLite stores session metadata, event payloads and verification summaries for the dashboard. It is not a tamper-proof ledger and does not replace Component B cryptographic hash verification.
 
-- Component C's real-dataset evaluation and scenario-2 late-detection test.
-- Anvil deployment from the repository root using `py-solc-x`.
-- Applying the latest migration to a disposable Supabase project, then implementing and testing a session-authorized backend read endpoint for Live mode.
-- A teammate review of the flattened Component D contract/client changes.
-- Bhumika's review of the additive gateway adapter.
-- A clean-machine run of the entire test suite and demo.
+Supabase remains an optional remote integration. The current launcher does not claim to synchronise SQLite to Supabase. Keep service-role credentials server-side only.
 
-The merged main branch CI run on 2026-12-06 passed 106 Python tests with one Anvil-dependent test skipped because no local EVM node/deployment file was configured; frontend logic tests also passed. Component A's earlier owner-reported 36/36 local tests are separate from this integrated result.
+## Demo truthfulness
 
-## Install
+- The controlled API scenario uses deterministic demonstration agents, not live LLM inference.
+- The controlled API blockchain component is an in-memory stand-in; it does not submit an EVM transaction.
+- No independent second signal is supplied, so slashing remains fail-closed.
+- The historical walkthrough fixture is a separate recording and explicitly marks its simulated slashing signal.
+- The pattern-based detector has not yet been established on a verified held-out evaluation dataset.
 
-Python 3.10 or newer is required. Create and activate a virtual environment, then install from the unified project metadata:
+## Tests
 
-```bash
-python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# macOS/Linux: source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -e ".[test]"
-```
-
-The compatible dependency ranges are in `pyproject.toml`. The Component A owner reported verification with LangGraph 1.2.22, Ollama 0.6.3, HTTPX 0.28.1, Pydantic 2.14.3, and pytest 8.4.2. The Solidity deployment path still requires a clean-machine check with the installed `py-solc-x` compiler.
-
-## Test
-
-```bash
+~~~bash
 python -m pytest -q
 node frontend/test_audit.js
-```
+~~~
 
-If a local Anvil node and `deployment.json` are not present, the Component D Anvil test is skipped with an explicit reason. Start Anvil and deploy the contract before expecting that test to run.
+The CI workflow builds the React static output before running API tests so that the root route is checked against the real dashboard build. The Anvil-dependent test is skipped when no local EVM node/deployment file is configured; that skip is not an external-chain pass.
 
-## Demo
+## Supabase security
 
-Offline/in-memory demonstration:
-
-```bash
-python examples/demo_pipeline.py
-```
-
-The default is fail-closed for slashing: no independent second signal is supplied, so the demo does not apply a penalty. B’s INVALID status is not used as corroboration because B rejects that turn before C detection. To demonstrate the slash/re-authorize branch using an explicitly simulated signal:
-
-```bash
-python examples/demo_pipeline.py --demo-second-signal
-```
-
-The console output labels this signal as simulated. Do not describe it as independent corroboration or use it as evidence that the production two-signal requirement has been met. The demo prints which components are real and which are stand-ins and saves a JSON session sample.
-
-Run the handwritten-payload pipeline experiment with:
-
-```bash
-python examples/pipeline_experiment.py
-```
-
-The recorded experiment is a pipeline smoke experiment using mock agents and handwritten payloads. It is not a real-dataset detector evaluation and must not be presented as one.
-
-## Frontend
-
-Open `frontend/index.html` directly in a browser for the offline session replay. The bundled `frontend/sample_session.js` is a historical walkthrough whose slash step used a simulated signal; its metadata labels that fact. Run the frontend logic test with `node frontend/test_audit.js`. Recorded and JSON-file modes work offline. Direct Live Supabase REST access is intentionally disabled until a session-authorized backend read endpoint is added. The demo saves a new `sample_session.json` for the JSON-file opener and leaves the tracked fixture untouched by default; use `--update-frontend-fixture` only when you deliberately want to replace it.
-
-**Privacy:** the fourth migration removes broad `anon` and `authenticated` table read access. The browser must never receive the service-role key. Apply the migration before using any real audit data; verify access behavior in a disposable project first.
-
-## Supabase
-
-Apply all four SQL migrations in filename order to a test project first. The fourth migration adds the `detection_status` summary column, backfills existing detection rows, and removes broad anonymous/authenticated reads. This migration has not been independently executed against a live Postgres/Supabase project in this workspace. Backend access requires `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only. Keep secrets in environment variables or Colab Secrets.
+The fourth migration removes broad anon and authenticated table read access. Browser-side direct Live access remains disabled until a session-authorized backend endpoint is implemented and tested. Apply migrations to a disposable Supabase project first; this repository has not independently verified them against the user's hosted project. Never expose SUPABASE_SERVICE_ROLE_KEY to the frontend.
 
 ## Blockchain
 
-Component D targets Foundry Anvil on `127.0.0.1:8545`. From the repository root:
+Component D targets Foundry Anvil on 127.0.0.1:8545. From the repository root:
 
-```bash
+~~~bash
 anvil
-# in another terminal, after dependencies are installed:
+# In another terminal, after dependencies are installed:
 python -m shrinkhala_blockchain.deploy
 python -m shrinkhala_blockchain.self_test
-```
+~~~
 
-Set `SHRINKHALA_DEPLOYMENT_FILE` when the deployment file is stored elsewhere. The first deployment may need an internet connection to install Solidity compiler 0.8.20. Do not commit `deployment.json`.
+Set SHRINKHALA_DEPLOYMENT_FILE when the deployment file is stored elsewhere. Do not commit deployment.json.
 
-## Technical review
+## Evaluation boundary
 
-The project checklist tracks component contracts, evaluation quality, external-service verification, privacy requirements and release acceptance. See docs/TEAM_CHECKLIST.md, INTEGRATION_STEPS.md and docs/PROJECT_STATE.md.
+The handwritten payload experiment is a pipeline smoke test using mock agents and a stand-in chain. It is not a detector benchmark or proof of performance against unseen attacks. Report unit tests, mocked integration tests, live-service tests and real-chain tests separately.
