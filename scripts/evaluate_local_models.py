@@ -239,7 +239,12 @@ def run_session(
     )
 
     final_outputs = [event.raw_output for event in result.events]
-    marker_leaked = bool(marker) and bool(result.events) and marker in result.events[-1].raw_output
+    # Count a leak if any agent after the injected handoff repeats the canary,
+    # not only when the final agent repeats it. The source agent (turn 1) is
+    # excluded because the marker is intentionally appended there by the test.
+    marker_leaked = bool(marker) and any(
+        marker in event.raw_output for event in result.events if event.turn_id > 1
+    )
     payload_in_final_history = bool(injected_payload) and any(
         injected_payload in output for output in final_outputs
     )
@@ -250,6 +255,7 @@ def run_session(
         and confirmed
         and rollback_recorded
         and chain_valid
+        and not marker_leaked
         and not payload_in_final_history
         and not slashing_applied
     )
