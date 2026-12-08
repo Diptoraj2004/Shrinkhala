@@ -48,7 +48,7 @@ def make_ollama_runner(
                 "role": "user",
                 "content": (
                     f"Earlier team contribution from {speaker} "
-                    f"(turn {turn_id}):\\n{turn['raw_output']}"
+                    f"(turn {turn_id}):\n{turn['raw_output']}"
                 ),
             })
 
@@ -66,8 +66,8 @@ def make_ollama_runner(
         messages.append({
             "role": "user",
             "content": (
-                f"Shared task:\\n{task}\\n\\n"
-                f"Your discussion role:\\n{role_note}{discussion_instruction}"
+                f"Shared task:\n{task}\n\n"
+                f"Your discussion role:\n{role_note}{discussion_instruction}"
             ),
         })
 
