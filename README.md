@@ -35,6 +35,14 @@ See README_FIRST.md for Google Colab verification instructions, storage details 
 | Persistence | SQLite session and event store | src/shrinkhala_api/storage.py |
 | Frontend | React/Vite security dashboard | frontend-react/ |
 
+
+
+## Agent discussion context
+
+The swarm runs agents sequentially. Agent 1 makes the initial contribution; each later agent receives the original session context and the complete ordered transcript of all earlier turns, then is prompted to review/extend or synthesize the discussion. After recovery, A rebuilds that transcript from clean kept events only. This is a shared sequential discussion, not a parallel full-mesh network.
+
+The gateway's recipient field still records the next scheduled agent in the linear handoff. It is not a list of all agents that can later read the shared transcript. See docs/INTERFACE_CONTRACT.md for the visibility and provenance contract.
+
 ## Storage
 
 The standalone API uses SQLite as its local persistent session store. By default, it creates data/shrinkhala.sqlite3; override the location with SHRINKHALA_DB_PATH.
