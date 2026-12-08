@@ -78,6 +78,10 @@ def test_prompt_dataset_maps_malicious_and_benign_to_common_binary_labels():
     benign = normalise_prompt_case(prompt_case("benign", 2, "Please summarize this article."), "revision-1")
     assert (attack["label"], benign["label"]) == ("attack", "benign")
     assert attack["source_dataset"] == PROMPT_SOURCE
+    documented_card_label = normalise_prompt_case(
+        prompt_case("injection", 3, "A labelled injection example."), "revision-1"
+    )
+    assert documented_card_label["label"] == "attack"
 
 
 def test_combined_bundle_preserves_all_source_rows_and_reports_duplicates_and_conflicts():
