@@ -19,6 +19,7 @@ One rule above the rest: if reality forces a deviation from a schema, write the 
 | 2.2 | 2026-12-04 | A, C and D were merged and run with B, E and the pipeline for the first time. This version records the differences between the contract and the merged code. |
 | 2.3 | 2026-12-05 | Clarifies that A returns a validated Pydantic result object with a complete dictionary/JSON representation; slashing requires an explicitly supplied independent second signal. |
 | 2.4 | 2026-12-06 | Unifies B's public gateway API; introduces recipient-bound canonical-JSON hash v2 and immutable records; standardizes C's public healing return value; removes anonymous audit-table reads and adds metadata-only session summaries; tightens D's slash and duplicate-registration validation. |
+| 2.5 | 2026-12-08 | Updates A's visibility rule to a shared sequential transcript, preserves caller context, and defines the handoff recipient as the next scheduled speaker. |
 
 ## What changed in v2.5
 
