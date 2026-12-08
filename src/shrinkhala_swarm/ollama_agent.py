@@ -1,5 +1,6 @@
 """Ollama-powered agent for Shrinkhala Component A."""
 
+import json
 import os
 from typing import Any
 
@@ -40,6 +41,16 @@ def make_ollama_runner(
             messages.append(
                 {"role": "system", "content": "Recovery directive: " + directive}
             )
+
+        shared_context = context.get("shared_context")
+        if isinstance(shared_context, dict) and shared_context:
+            messages.append({
+                "role": "system",
+                "content": (
+                    "Approved shared session context (non-sensitive fields): "
+                    + json.dumps(shared_context, ensure_ascii=False, sort_keys=True)
+                ),
+            })
 
         for turn in context.get("prior_turns", []):
             speaker = turn.get("agent_id", "another agent")
