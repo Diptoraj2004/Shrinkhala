@@ -194,7 +194,8 @@ def test_agents_receive_the_full_shared_transcript_in_turn_order():
 
     result = AgentSwarmCore(configured, MockGateway()).run(
         "Plan a harmless book-exchange event.",
-        context={"workspace": "Shrinkhala", "review_mode": "collaborative"},
+        context={"shared_context": {"workspace": "Shrinkhala", "review_mode": "collaborative"},
+                 "private_data": "DO_NOT_BROADCAST"},
     )
 
     assert len(result.events) == 3
@@ -202,8 +203,9 @@ def test_agents_receive_the_full_shared_transcript_in_turn_order():
     assert [turn["agent_id"] for turn in received["agent_2"]["prior_turns"]] == ["agent_1"]
     assert [turn["agent_id"] for turn in received["agent_3"]["prior_turns"]] == ["agent_1", "agent_2"]
     assert [turn["turn_id"] for turn in received["agent_3"]["prior_turns"]] == [0, 1]
-    assert all(context["workspace"] == "Shrinkhala" for context in received.values())
-    assert all(context["review_mode"] == "collaborative" for context in received.values())
+    assert all(context["shared_context"]["workspace"] == "Shrinkhala" for context in received.values())
+    assert all(context["shared_context"]["review_mode"] == "collaborative" for context in received.values())
+    assert all("private_data" not in context for context in received.values())
     assert received["agent_1"]["discussion_phase"] == "initial_contribution"
     assert received["agent_2"]["discussion_phase"] == "review_and_extend"
     assert received["agent_3"]["discussion_phase"] == "final_synthesis"
@@ -236,7 +238,10 @@ def test_resume_restores_shared_history_for_later_agents():
     )
 
     core = AgentSwarmCore(agents, MockGateway())
-    initial = core.run("Discuss a simple community event.", {"project": "test"})
+    initial = core.run(
+        "Discuss a simple community event.",
+        {"shared_context": {"project": "test"}, "private_data": "DO_NOT_BROADCAST"},
+    )
     resumed = core.resume(
         session_id=initial.session_id,
         rollback_to_turn_id=0,
@@ -248,7 +253,8 @@ def test_resume_restores_shared_history_for_later_agents():
     assert [turn["agent_id"] for turn in received["agent_2"]["prior_turns"]] == ["agent_1"]
     assert [turn["agent_id"] for turn in received["agent_3"]["prior_turns"]] == ["agent_1", "agent_2"]
     assert received["agent_3"]["continuation_directive"] == "Resume from the clean checkpoint."
-    assert received["agent_3"]["project"] == "test"
+    assert received["agent_3"]["shared_context"]["project"] == "test"
+    assert "private_data" not in received["agent_3"]
 
 
 def test_injection_is_applied_only_at_selected_turn():
@@ -469,21 +475,20 @@ def test_resume_excludes_removed_turn_context():
     assert received_contexts[0]["continuation_directive"] == (
         "Continue safely."
     )
-def test_agent_four_cannot_see_message_addressed_to_agent_two():
+def test_later_agent_sees_shared_transcript_but_not_private_context():
     received_context = {}
 
     def first_agent(task, context):
-        return AgentResult("PRIVATE_MESSAGE_FOR_AGENT_2", 5)
+        return AgentResult("EARLIER_SHARED_CONTRIBUTION", 5)
 
     def third_agent(task, context):
-        return AgentResult("MESSAGE_FOR_AGENT_4", 5)
+        return AgentResult("MESSAGE_FROM_AGENT_3", 5)
 
     def fourth_agent(task, context):
         received_context.update(context)
         return AgentResult("Agent 4 response", 4)
 
     agents = make_mock_agents(5)
-
     for index, runner in [
         (0, first_agent),
         (2, third_agent),
@@ -497,31 +502,23 @@ def test_agent_four_cannot_see_message_addressed_to_agent_two():
         )
 
     core = AgentSwarmCore(agents, MockGateway())
-
     core.run(
-        "Test strict agent visibility",
+        "Test shared transcript visibility",
         context={
             "continuation_directive": "Continue safely.",
+            "shared_context": {"workspace": "Shrinkhala"},
             "private_data": "UNAUTHORIZED_CONTEXT",
         },
     )
 
-    assert "PRIVATE_MESSAGE_FOR_AGENT_2" not in str(
-        received_context
-    )
-
-    assert "MESSAGE_FOR_AGENT_4" in str(received_context)
-
+    prior = received_context["prior_turns"]
+    assert [turn["agent_id"] for turn in prior] == ["agent_1", "agent_2", "agent_3"]
+    assert prior[0]["raw_output"] == "EARLIER_SHARED_CONTRIBUTION"
+    assert prior[2]["raw_output"] == "MESSAGE_FROM_AGENT_3"
+    assert received_context["shared_context"]["workspace"] == "Shrinkhala"
     assert "private_data" not in received_context
-
-    assert received_context["continuation_directive"] == (
-        "Continue safely."
-    )
-
-    assert set(received_context) == {
-        "prior_turns",
-        "continuation_directive",
-    }
+    assert "UNAUTHORIZED_CONTEXT" not in str(received_context)
+    assert received_context["continuation_directive"] == "Continue safely."
 def test_ollama_prompt_is_clean_after_resume(monkeypatch):
     from types import SimpleNamespace
     from shrinkhala_swarm.ollama_agent import make_ollama_runner
