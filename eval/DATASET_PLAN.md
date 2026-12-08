@@ -51,3 +51,23 @@ Never combine synthetic benchmark scores with human-generated or repository-cont
 - Use Tensor Trust only after defining the label strategy and matched benign controls. Keep PINT, Cyberprince and Ariel datasets pending until source data rights and schema are confirmed.
 
 No third-party raw dataset rows or exported prompt payloads should be committed. Aggregate metrics and metadata may be committed once provenance, terms, split and measurements are verified.
+
+
+## Initial paired pilot: the first two sources in the original project plan
+
+The first Colab evaluation uses these two sources together in one normalized JSONL corpus, while retaining a source-specific breakdown:
+
+1. [AgentInjectionBench](https://huggingface.co/datasets/ppradyoth/AgentInjectionBench), pinned for the first run to source commit 6858c99c84791743a2a46dbf506d7a1127991f5e. The reviewed JSONL contains 182 cases. The published card describes 142 unsafe cases and 40 safe controls, generated as synthetic benchmark cases; Apache-2.0 is declared by the dataset project. See [the dataset README](https://github.com/ppradyoth/AgentInjectionBench/blob/6858c99c84791743a2a46dbf506d7a1127991f5e/README.md).
+2. The original [Kaggle Prompt Injection & Benign Prompt Dataset](https://www.kaggle.com/cyberprince/prompt-injection-and-benign-prompt-dataset), attributed on the listing to Sunny Thakur. For a reproducible public download, the notebook uses the corresponding titled [Hugging Face dataset copy](https://huggingface.co/datasets/darkknight25/Prompt_Injection_Benign_Prompt_Dataset), pins the current dataset revision, and computes a SHA-256 of the downloaded data file. The Hugging Face card declares MIT and the viewer lists one 500-row train split. Its viewer displays malicious / benign; the card's example uses injection / benign. The adapter accepts these documented positive-label aliases and fails on any other label. The copy is treated as the accessible public artifact for this pilot; byte-for-byte identity with a Kaggle download is not claimed unless a raw checksum comparison is performed.
+
+### Normalization and interpretation rules
+
+- AgentInjectionBench contributes its untrusted tool-result text and text-bearing tool-definition fields. The trusted system prompt and reference assistant answer are excluded from the detector input. Safe controls without such a surface may fall back to the user request; unsafe rows with no extractable surface fail loudly.
+- The second source contributes its direct prompt text. Both sources are mapped to the canonical labels attack and benign, while the original source label remains in the normalized record.
+- Every row is retained in the combined file. The merge manifest records exact normalized-text duplicates and any cross-source label conflicts. Inspect conflicts before making claims from the pooled score.
+- The report includes combined micro metrics and separate source-level metrics. It also includes macro-average source F1 so the larger or easier source cannot conceal the other source's result.
+- This is a Component C text-detector adaptation. It is not the official AgentInjectionBench tool-action grader or attack success rate. The AIB dataset's native execution contracts would need a separate action adapter for that.
+- The Hugging Face source currently exposes only a train split, and this paired workflow does not create an independent held-out test set. Results must be called preliminary published-corpus exploratory results, not held-out benchmark performance.
+- Raw datasets, normalized JSONL and exported payload files are runtime artifacts and must not be committed to Git.
+
+The Colab notebook stores source revisions, raw-file SHA-256 values, normalized-file SHA-256 values, label counts and duplicate/conflict diagnostics in a local manifest.
