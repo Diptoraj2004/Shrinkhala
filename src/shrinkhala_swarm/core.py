@@ -202,14 +202,18 @@ class AgentSwarmCore:
 
         agent = self.agents[state["current_index"]]
 
-        # Preserve the caller's session/task context for every agent.
-        # The swarm uses a shared transcript: each later agent can build on
-        # every earlier contribution, not only the immediately preceding turn.
+        # Only explicitly approved, non-sensitive session context is shared.
+        # Arbitrary caller keys (for example private_data or credentials) stay
+        # inside the orchestrator. The shared transcript is added separately.
         base_context = state.get("context", {})
-        agent_context = deepcopy(base_context) if isinstance(base_context, dict) else {}
-        directive = agent_context.get("continuation_directive")
-        if directive is not None:
-            agent_context["continuation_directive"] = directive
+        agent_context: dict[str, Any] = {}
+        if isinstance(base_context, dict):
+            shared_context = base_context.get("shared_context", {})
+            if isinstance(shared_context, dict):
+                agent_context["shared_context"] = deepcopy(shared_context)
+            directive = base_context.get("continuation_directive")
+            if isinstance(directive, str) and directive.strip():
+                agent_context["continuation_directive"] = directive
 
         agent_context["prior_turns"] = [
             {
