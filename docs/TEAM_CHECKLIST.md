@@ -15,10 +15,13 @@ Tick an item only when its acceptance condition has been demonstrated in the cur
 
 ## Components and pipeline
 
-- [ ] Component A preserves the original task/context across resume and validates event/recipient fields.
+- [ ] Component A preserves the caller's original context and gives every later agent the complete prior-turn transcript.
+- [ ] Component A resumes from clean kept events only and does not reuse pre-rollback model context.
+- [ ] Clean-control tests confirm all agents contribute and later agents receive all earlier turns.
 - [ ] Component B verifies the hash chain, rejects invalid transitions, and behaves correctly after truncation.
 - [ ] Component C runs the complete self-test through pytest and includes property-based and mutation tests for I1–I5.
-- [ ] Component C's labelled evaluation uses a verified, held-out test split; results include precision, recall, F1, false-positive rate, confusion counts and latency.
+- [ ] Component C's labelled evaluation records source revisions, checksums, label maps, per-source and pooled precision/recall/F1/FPR/FNR, confusion counts and latency.
+- [ ] Published-corpus exploratory results are not described as held-out benchmark results.
 - [ ] Confidence calibration and threshold sensitivity are reported separately from classification accuracy.
 - [ ] The late-detection scenario is tested through the integrated pipeline using real Component C, with the expected rollback and affected-turn trace.
 - [ ] An unaffected parallel branch is retained; invalid and tainted records are excluded from the restored chain.
