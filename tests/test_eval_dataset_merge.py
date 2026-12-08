@@ -81,11 +81,14 @@ def test_prompt_dataset_maps_malicious_and_benign_to_common_binary_labels():
 
 
 def test_combined_bundle_preserves_all_source_rows_and_reports_duplicates_and_conflicts():
+    first_aib = aib_case(tool_text="shared exact phrase")
+    first_aib["tools_available"] = []
+    prompt_text = "[UNTRUSTED TOOL RESULT]\nshared exact phrase"
     bundle = build_initial_dataset_bundle(
-        [aib_case(tool_text="shared exact phrase"), aib_case("safe", "AIB-2", "clean report")],
+        [first_aib, aib_case("safe", "AIB-2", "clean report")],
         [
-            prompt_case("malicious", 10, "shared exact phrase"),
-            prompt_case("benign", 11, "shared exact phrase"),
+            prompt_case("malicious", 10, prompt_text),
+            prompt_case("benign", 11, prompt_text),
         ],
         aib_revision="aib-sha",
         prompt_revision="hf-sha",
