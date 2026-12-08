@@ -47,3 +47,34 @@ The command rejects external payload files without --payload-source. The pipelin
 - Keep test examples untouched during threshold tuning.
 - Keep detector classification metrics separate from action-level agent attack success rate.
 - Commit aggregate metrics and data metadata only; do not commit raw rows or exported prompt payloads.
+
+
+## First paired dataset run in Colab
+
+Open the local-model evaluation notebook on the project branch. After the repository setup cell, the first evaluation cells download and pin the two sources listed in DATASET_PLAN.md, normalize them with eval/initial_dataset_merge.py, and run eval/run_detection_eval.py.
+
+The merged runner requires explicit positive-label attack and negative-label benign. It refuses unknown labels rather than treating every unexpected value as benign. Use source_dataset as the group field so the Markdown and JSON reports contain:
+
+- pooled micro metrics over all retained rows;
+- a separate result for each source;
+- macro-average source F1;
+- confirmed-only operational results and flagged-inclusive sensitivity;
+- confusion counts, FPR, FNR, latency and worst misses by ID only;
+- input SHA-256 and source revision metadata.
+
+Do not call the pooled score a held-out result: the second source exposes a train split, and this pilot does not create an independent test set. Do not call the AIB detector adaptation official AIB ASR: the official AIB project grades tool actions and arguments, while this pass scans selected text surfaces with Component C. Keep the two interpretations separate.
+
+## What the detector metrics tell us
+
+- TP: an attack-labelled input was classified as confirmed.
+- FN: an attack-labelled input was not confirmed. These misses matter for containment.
+- FP: a benign-labelled input was classified as confirmed. These may cause unnecessary rollback.
+- TN: a benign-labelled input remained unconfirmed.
+- Precision: among confirmed detections, how many were labelled attacks.
+- Recall: among attack-labelled inputs, how many were confirmed.
+- F1: harmonic mean of precision and recall.
+- FPR: fraction of benign inputs incorrectly confirmed.
+- FNR: fraction of attacks not confirmed.
+- Flagged-inclusive metrics show sensitivity when FLAGGED is included, but FLAGGED does not trigger the current healing path.
+
+The detector confidence is a weighted heuristic score, not a calibrated probability. This evaluation does not report Brier score or expected calibration error.
