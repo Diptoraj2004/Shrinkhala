@@ -165,7 +165,6 @@ def main() -> int:
     parser.add_argument("--group-field", default=None)
     parser.add_argument("--positive-label", required=True)
     parser.add_argument("--negative-label", default=None)
-    parser.add_argument("--count-flagged-as-detected", action="store_true")
     parser.add_argument("--report", type=Path, default=Path("results/detection.md"))
     parser.add_argument("--json-report", type=Path, default=None)
     parser.add_argument("--seed", type=int, default=42)
