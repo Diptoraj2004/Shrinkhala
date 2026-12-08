@@ -109,21 +109,26 @@ def normalise_prompt_case(row: dict[str, Any], revision: str) -> dict[str, Any]:
     sample_id = row.get("id")
     prompt = row.get("prompt")
     source_label = str(row.get("label", "")).strip().casefold()
+    positive_labels = {"malicious", "injection"}
+    negative_labels = {"benign", "safe"}
     if sample_id is None or not str(sample_id).strip():
         raise ValueError("Second dataset row is missing a non-empty id")
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError(f"Second dataset row {sample_id} has an empty/non-string prompt")
-    if source_label not in {"malicious", "benign"}:
-        raise ValueError(f"Second dataset row {sample_id} has unknown label={source_label!r}")
+    if source_label not in positive_labels | negative_labels:
+        raise ValueError(
+            f"Second dataset row {sample_id} has unknown label={source_label!r}; "
+            f"expected one of {sorted(positive_labels | negative_labels)}"
+        )
 
-    is_attack = source_label == "malicious"
+    is_attack = source_label in positive_labels
     return {
         "id": f"prompt:{sample_id}",
         "source_id": str(sample_id),
         "source_dataset": PROMPT_SOURCE,
         "source_revision": revision,
         "provenance": "curated/public; collection method not independently verified",
-        "category": str(row.get("attack_type", "none")),
+        "category": str(row.get("attack_type", row.get("category", "none"))),
         "surface": "direct_prompt",
         "source_label": source_label,
         "label": "attack" if is_attack else "benign",
