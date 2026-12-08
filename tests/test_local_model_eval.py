@@ -105,6 +105,7 @@ def test_ollama_runner_passes_options_reports_model_and_formats_shared_history(m
     )
     result = runner(
         "Summarise.", {
+            "shared_context": {"workspace": "Shrinkhala demo", "phase": "discussion"},
             "prior_turns": [{
                 "agent_id": "agent_1", "turn_id": 0,
                 "raw_output": "Initial contribution.",
@@ -122,6 +123,12 @@ def test_ollama_runner_passes_options_reports_model_and_formats_shared_history(m
     assert any("Earlier team contribution from agent_1 (turn 0):\nInitial contribution." in m["content"] for m in messages)
     assert any("Build on the earlier point." in m["content"] for m in messages)
     assert any("agent 2 of 3" in m["content"] for m in messages)
+    assert any(
+        "Approved shared session context" in m["content"]
+        and '"workspace": "Shrinkhala demo"' in m["content"]
+        for m in messages
+    )
+    assert all("private_data" not in m["content"] for m in messages)
     assert result.actual_model == "llama3.2:3b"
     assert result.token_count == 4
 
