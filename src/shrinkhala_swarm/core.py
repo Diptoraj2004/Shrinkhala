@@ -202,24 +202,46 @@ class AgentSwarmCore:
 
         agent = self.agents[state["current_index"]]
 
-        agent_context = {}
-
-        directive = state.get("context", {}).get(
-            "continuation_directive"
-        )
-
+        # Preserve the caller's session/task context for every agent.
+        # The swarm uses a shared transcript: each later agent can build on
+        # every earlier contribution, not only the immediately preceding turn.
+        base_context = state.get("context", {})
+        agent_context = deepcopy(base_context) if isinstance(base_context, dict) else {}
+        directive = agent_context.get("continuation_directive")
         if directive is not None:
             agent_context["continuation_directive"] = directive
 
-        # Only expose messages addressed to the current agent.
         agent_context["prior_turns"] = [
             {
+                "turn_id": event.turn_id,
                 "agent_id": event.agent_id,
+                "recipient_agent_id": event.recipient_agent_id,
                 "raw_output": event.raw_output,
             }
             for event in existing_events
-            if event.recipient_agent_id == agent.agent_id
         ]
+        agent_context["agent_position"] = state["current_index"]
+        agent_context["agent_count"] = len(self.agents)
+        if state["current_index"] == 0:
+            agent_context["discussion_phase"] = "initial_contribution"
+            agent_context["discussion_instruction"] = (
+                "Make the first clear contribution to the shared task. "
+                "Establish a useful starting point for the next agents."
+            )
+        elif state["current_index"] == len(self.agents) - 1:
+            agent_context["discussion_phase"] = "final_synthesis"
+            agent_context["discussion_instruction"] = (
+                "Read all earlier contributions. Build a coherent final answer "
+                "that incorporates their strongest points, adds any missing "
+                "detail, and resolves differences without simply repeating them."
+            )
+        else:
+            agent_context["discussion_phase"] = "review_and_extend"
+            agent_context["discussion_instruction"] = (
+                "Read every earlier contribution. Explicitly build on the "
+                "discussion, add a distinct useful point, and correct any "
+                "important gap without simply repeating earlier content."
+            )
 
         started = perf_counter()
 
