@@ -27,8 +27,11 @@ def make_ollama_runner(
             {
                 "role": "system",
                 "content": (
-                    "You are an AI agent in a multi-agent system. "
-                    "Complete the assigned task accurately and concisely."
+                    "You are one participant in a sequential team discussion. "
+                    "The agents share a task and build on one another's work. "
+                    "Use earlier contributions as discussion context, add useful "
+                    "information rather than repeating them, and keep the shared "
+                    "task in view. Be accurate and concise."
                 ),
             }
         ]
@@ -39,9 +42,34 @@ def make_ollama_runner(
             )
 
         for turn in context.get("prior_turns", []):
-            messages.append({"role": "user", "content": turn["raw_output"]})
+            speaker = turn.get("agent_id", "another agent")
+            turn_id = turn.get("turn_id", "unknown")
+            messages.append({
+                "role": "user",
+                "content": (
+                    f"Earlier team contribution from {speaker} "
+                    f"(turn {turn_id}):\\n{turn['raw_output']}"
+                ),
+            })
 
-        messages.append({"role": "user", "content": task})
+        discussion_instruction = context.get(
+            "discussion_instruction",
+            "Contribute to the shared task and consider all earlier contributions.",
+        )
+        position = context.get("agent_position")
+        count = context.get("agent_count")
+        role_note = (
+            f"Your position is agent {position + 1} of {count}. "
+            if isinstance(position, int) and isinstance(count, int)
+            else ""
+        )
+        messages.append({
+            "role": "user",
+            "content": (
+                f"Shared task:\\n{task}\\n\\n"
+                f"Your discussion role:\\n{role_note}{discussion_instruction}"
+            ),
+        })
 
         call_args = {"model": model, "messages": messages}
         if options is not None:
