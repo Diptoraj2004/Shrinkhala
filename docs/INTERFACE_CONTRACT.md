@@ -1,6 +1,6 @@
 # Shrinkhala Backend: Interface Contract
 
-**Version 2.4 | 2026-12-06**
+**Version 2.5 | 2026-12-08**
 Supersedes v2.3 (2026-12-05), v2.2 (2026-12-04), v2.1 (2026-11-19), v2.0 (2026-11-15) and v1.0 (Pre-Puja Freeze, 2026-10-06). Status: integration contract; changes follow the process in Section 9.
 
 ## Purpose and rules
@@ -19,6 +19,13 @@ One rule above the rest: if reality forces a deviation from a schema, write the 
 | 2.2 | 2026-12-04 | A, C and D were merged and run with B, E and the pipeline for the first time. This version records the differences between the contract and the merged code. |
 | 2.3 | 2026-12-05 | Clarifies that A returns a validated Pydantic result object with a complete dictionary/JSON representation; slashing requires an explicitly supplied independent second signal. |
 | 2.4 | 2026-12-06 | Unifies B's public gateway API; introduces recipient-bound canonical-JSON hash v2 and immutable records; standardizes C's public healing return value; removes anonymous audit-table reads and adds metadata-only session summaries; tightens D's slash and duplicate-registration validation. |
+
+## What changed in v2.5
+
+| ID | Section | Change | Why | Owner |
+|---|---|---|---|---|
+| V25-01 | 1 | A preserves the original session context and supplies every later agent with the complete ordered transcript of all preceding turns. Each agent is instructed to contribute, review/extend, or synthesize according to its position. The same rule applies after resume, using only clean kept events plus the continuation directive. | Prevents later agents from losing earlier contributions and makes a clean multi-agent discussion possible. The transcript is sequential/shared-context, not a fully connected parallel mesh. | A |
+| V25-02 | 1, 2 | recipient_agent_id continues to identify the next scheduled sequential handoff. It is not a complete audience list. C's current forward-taint model remains conservative for the sequential swarm, while broader routing topologies would require a richer recipient/provenance contract. | Keeps the hash-chain event schema explicit and avoids implying that one recipient field records every later reader. | A, B, C |
 
 ## What changed in v2.4
 
@@ -77,7 +84,8 @@ One rule above the rest: if reality forces a deviation from a schema, write the 
 | V2-12 | 4 | D adds `gas_used` to every record, forbids overwriting a checkpoint, defaults `second_signal` to False, and adds `get_agent_state`. | Gas reporting, tamper resistance, and false-positive protection. | D |
 | V2-13 | 5 | E adds the `CHAIN_TRUNCATION` entry type, `list_sessions`, `after_seq`, row-level security and append-only storage. | Frontend needs and audit integrity. | E |
 | V2-14 | 8 | Frontend data contract added. | The frontend had no written contract. | E |
-| V2-15 | 1 | Agents see only the task and messages addressed to them. | C traces infection along sender and recipient edges, so A must match that model. | A |
+| V2-15 | 1 | Superseded by V25-01. The old rule gave each agent only turns addressed directly to it and discarded caller-supplied context. | Later agents could not review or build on the full discussion. | A |
+| V2-16 | 1, 2 | Every later sequential agent receives all preceding session turns in order. recipient_agent_id remains the next scheduled speaker, not an exhaustive audience list. | Separates shared transcript visibility from the linear handoff/provenance record. | A, B, C |
 
 ## 0. Shared types and conventions
 
@@ -165,7 +173,7 @@ def resume(
 1. A calls `gateway.ingest_turn(event) -> GatewayChainRecord` after every turn. In production, the gateway is the pipeline in Section 6.
 2. If the returned record has `forwarded == False`, A stops immediately and returns the turns so far with `halted_at_turn` set. The blocked output must not reach the next agent (V2-04).
 3. `resume` rebuilds state from `kept_events`, then continues from the agent after the last kept turn, passing `continuation_directive` as context. New turns continue numbering from `rollback_to_turn_id + 1`.
-4. **Visibility rule (V2-15).** An agent receives the task, the `continuation_directive` if any, and only those earlier turns whose `recipient_agent_id` equals its own `agent_id`. This matches the sender-and-recipient edges C uses to trace infection.
+4. **Shared transcript rule (V25-01).** An agent receives the original caller context, the task, any continuation directive, and every earlier event in the session in turn order. Agent 1 receives an empty prior-turn list; each later agent receives all preceding turns. After recovery, the transcript is reconstructed only from kept events plus newly generated turns. recipient_agent_id still identifies the next scheduled sequential handoff; it is not an exhaustive audience list (V25-02). This remains a sequential chain, not a fully connected parallel agent mesh.
 
 ### Agent registry
 
